@@ -1,0 +1,84 @@
+name: Update visitor stats
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: stats
+  cancel-in-progress: false
+jobs:
+  stats:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch GoatCounter stats
+        env:
+          GC_KEY: ${{ secrets.GC_KEY }}
+        run: |
+          python3 - <<'PY'
+          import os, json, time, gzip, csv, io, datetime, urllib.request, urllib.error
+          B = 'https://mostafagaafar.goatcounter.com/api/v0/'
+          K = os.environ['GC_KEY']
+          def call(path, method='GET', body=None, raw=False):
+              req = urllib.request.Request(B + path, method=method, data=(json.dumps(body).encode() if body is not None else None),
+                                           headers={'Authorization': 'Bearer ' + K, 'Content-Type': 'application/json'})
+              with urllib.request.urlopen(req, timeout=60) as r:
+                  d = r.read()
+              return d if raw else json.loads(d)
+          OUT = 'dash-dfd6cad0d719/stats.json'
+          try:
+              old = json.load(open(OUT))
+          except Exception:
+              old = {}
+          today = datetime.date.today()
+          q = '?start=2026-11-01&end=%s' % (today + datetime.timedelta(days=1)).isoformat()
+          tot = call('stats/total' + q)
+          refs = call('stats/toprefs' + q + '&limit=15')['stats']
+          locs = call('stats/locations' + q + '&limit=15')['stats']
+          syss = call('stats/systems' + q + '&limit=10')['stats']
+          brs = call('stats/browsers' + q + '&limit=10')['stats']
+          hits = call('stats/hits' + q + '&limit=100')['hits']
+          clicks = {}
+          for h in hits:
+              p = str(h.get('path', ''))
+              if p.startswith('click-') or p.startswith('project-'):
+                  clicks[p] = h.get('count', 0)
+          rows = old.get('rows', [])
+          cursor = old.get('cursor', 0)
+          note = ''
+          try:
+              ex = call('export', 'POST', {'start_from_hit_id': cursor})
+              for _ in range(30):
+                  info = call('export/%s' % ex['id'])
+                  if info.get('finished_at'):
+                      break
+                  time.sleep(4)
+              if info.get('finished_at'):
+                  txt = gzip.decompress(call('export/%s/download' % ex['id'], raw=True)).decode('utf-8', 'replace')
+                  lines = [l for l in txt.splitlines() if not l.startswith('#')]
+                  rd = csv.DictReader(io.StringIO('\n'.join(lines)))
+                  rd.fieldnames = [f.lstrip('\ufeff').strip('0123456789, ') if False else f for f in rd.fieldnames]
+                  for r in rd:
+                      g = lambda *ks: next((r[k] for k in ks if k in r and r[k] is not None), '')
+                      if g('Bot') not in ('', '0', 'false'):
+                          continue
+                      rows.append({'t': g('Date'), 'page': g('Path'), 'event': g('Event') in ('t', 'true', '1'),
+                                   'ref': g('Referrer'), 'country': g('Location'), 'browser': g('Browser'),
+                                   'system': g('System'), 'screen': g('Screen size')})
+                  cursor = info.get('last_hit_id', cursor) or cursor
+          except urllib.error.HTTPError as e:
+              note = 'export skipped (%s)' % e.code
+          rows = rows[-500:]
+          res = {'updated': datetime.datetime.utcnow().strftime('%Y-%m-%dT%H:%M:%SZ'),
+                 'total': tot.get('total', 0), 'unique': tot.get('total_utc', 0), 'refs': refs, 'locations': locs,
+                 'systems': syss, 'browsers': brs, 'clicks': clicks, 'rows': rows, 'cursor': cursor, 'note': note}
+          json.dump(res, open(OUT, 'w'), separators=(',', ':'))
+          PY
+      - name: Commit if changed
+        run: |
+          git config user.name "stats-bot"
+          git config user.email "stats-bot@users.noreply.github.com"
+          git add dash-dfd6cad0d719/stats.json
+          git diff --cached --quiet || (git commit -m "Update visitor stats" && git push)
