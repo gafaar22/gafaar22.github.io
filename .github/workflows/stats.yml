@@ -18,7 +18,7 @@ jobs:
           GC_KEY: ${{ secrets.GC_KEY }}
         run: |
           python3 - <<'PY'
-          import os, json, time, gzip, csv, io, datetime, urllib.request, urllib.error
+          import os, re, json, time, gzip, csv, io, datetime, urllib.request, urllib.error
           B = 'https://mostafagaafar.goatcounter.com/api/v0/'
           K = os.environ['GC_KEY']
           def call(path, method='GET', body=None, raw=False):
@@ -61,10 +61,11 @@ jobs:
                   rd = csv.DictReader(io.StringIO('\n'.join(lines)))
                   rd.fieldnames = [f.lstrip('\ufeff').strip('0123456789, ') if False else f for f in rd.fieldnames]
                   for r in rd:
-                      g = lambda *ks: next((r[k] for k in ks if k in r and r[k] is not None), '')
+                      nr = {re.sub('[^a-z]', '', (k or '').lower()): v for k, v in r.items()}
+                      g = lambda *ks: next((v for kk, v in nr.items() if any(kk.endswith(re.sub('[^a-z]', '', k.lower())) for k in ks) and v is not None), '')
                       if g('Bot') not in ('', '0', 'false'):
                           continue
-                      rows.append({'t': g('Date'), 'page': g('Path'), 'event': g('Event') in ('t', 'true', '1'),
+                      rows.append({'t': g('Date'), 'page': g('Path'), 'event': g('Event').lower() in ('t', 'true', '1', 'yes'),
                                    'ref': g('Referrer'), 'country': g('Location'), 'browser': g('Browser'),
                                    'system': g('System'), 'screen': g('Screen size')})
                   cursor = info.get('last_hit_id', cursor) or cursor
