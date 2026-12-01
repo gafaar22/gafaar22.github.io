@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer">
+<title>Dashboard</title>
+<style>
+:root{--bg:#0B0B0F;--card:#14141B;--line:#242432;--t:#F2F2F7;--t2:#9A9AAE;--ac:#7C5CFF;--ac2:#4F8BFF;--bad:#FF6B6B;--ok:#43D17A}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--t);font:15px/1.5 Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+a{color:var(--ac2)}
+.wrap{max-width:860px;margin:0 auto;padding:20px 16px 120px}
+h1{font-size:22px;margin:0}h2{font-size:18px;margin:0 0 12px}h3{font-size:15px;margin:0 0 8px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;flex-wrap:wrap}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:18px}
+.tab{background:var(--card);border:1px solid var(--line);color:var(--t2);padding:9px 14px;border-radius:999px;cursor:pointer;font:inherit}
+.tab.on{color:#fff;border-color:var(--ac);background:linear-gradient(100deg,rgba(124,92,255,.35),rgba(79,139,255,.25))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
+label{display:block;color:var(--t2);font-size:13px;margin:10px 0 4px}
+input,textarea,select{width:100%;background:#0E0E14;border:1px solid var(--line);color:var(--t);border-radius:10px;padding:10px 12px;font:inherit}
+textarea{min-height:84px;resize:vertical}
+input:focus,textarea:focus,select:focus{outline:2px solid var(--ac);outline-offset:0}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media(max-width:600px){.row{grid-template-columns:1fr}}
+.btn{background:linear-gradient(100deg,var(--ac),var(--ac2));color:#fff;border:0;border-radius:999px;padding:10px 18px;font:inherit;font-weight:600;cursor:pointer}
+.btn.s{background:#1D1D28;border:1px solid var(--line);color:var(--t);font-weight:500}
+.btn.d{background:#2A1517;border:1px solid #5b2327;color:#ff9b9b;font-weight:500}
+.btn[disabled]{opacity:.5;cursor:default}
+.bar{position:fixed;left:0;right:0;bottom:0;background:rgba(11,11,15,.94);backdrop-filter:blur(8px);border-top:1px solid var(--line);padding:12px 16px;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;z-index:5}
+.msg{font-size:14px}.msg.ok{color:var(--ok)}.msg.bad{color:var(--bad)}
+.muted{color:var(--t2);font-size:13px}
+.proj{display:grid;grid-template-columns:96px 1fr;gap:14px}@media(max-width:600px){.proj{grid-template-columns:1fr}}
+.thumb{width:96px;height:72px;object-fit:cover;border-radius:10px;background:#0E0E14;border:1px solid var(--line)}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.stat{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.stat div{background:#0E0E14;border:1px solid var(--line);border-radius:12px;padding:12px}.stat b{display:block;font-size:22px}
+table{width:100%;border-collapse:collapse}td,th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left;font-size:14px}th{color:var(--t2);font-weight:500}
+.hide{display:none!important}
+.gate{max-width:440px;margin:12vh auto 0}
+</style></head><body>
+<div class="wrap">
+
+<div id="gate" class="gate card">
+  <h1>Dashboard</h1>
+  <p class="muted">Private. Only works with your GitHub token. Nothing is stored anywhere except in this browser, encrypted with your passphrase.</p>
+  <div id="g-new">
+    <label>GitHub token (starts with github_pat_)</label><input id="tok" type="password" autocomplete="off" spellcheck="false">
+    <label>Choose a passphrase to protect it on this device</label><input id="pass1" type="password" autocomplete="new-password">
+    <label style="display:flex;gap:8px;align-items:center"><input id="noremember" type="checkbox" style="width:auto"> Do not remember on this device (ask for the token every time)</label>
+    <div class="acts"><button class="btn" id="go-new">Open dashboard</button></div>
+  </div>
+  <div id="g-unlock" class="hide">
+    <label>Passphrase</label><input id="pass2" type="password" autocomplete="current-password">
+    <div class="acts"><button class="btn" id="go-unlock">Unlock</button><button class="btn s" id="forget">Use a different token</button></div>
+  </div>
+  <p id="g-msg" class="msg bad"></p>
+</div>
+
+<div id="app" class="hide">
+  <div class="top"><h1>Dashboard</h1><div class="acts" style="margin:0"><a class="btn s" id="live" target="_blank" rel="noopener" style="text-decoration:none">Open site</a><button class="btn s" id="lock">Lock</button></div></div>
+  <div class="tabs" id="tabs"></div>
+  <div id="view"></div>
+  <div class="bar"><span id="status" class="msg muted">Loaded.</span><button class="btn s" id="reload">Discard changes</button><button class="btn" id="save">Save and publish</button></div>
+</div>
+</div>
+<script>
+(()=>{
+const CFG={owner:'gafaar22',repo:'gafaar22.github.io',branch:'main',site:'https://gafaar22.github.io/',statsUrl:'https://mostafagaafar.goatcounter.com/',statsCode:'mostafagaafar'};
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const API='https://api.github.com/repos/'+CFG.owner+'/'+CFG.repo+'/contents/';
+const ICONS=['pen','layout','play','grid','search','image','sparkle','figma','vector'];
+let TOKEN='',DATA=null,SHA='',DIRTY=false,TAB='home',ORIG='';
+const el=(t,a={},...k)=>{const n=document.createElement(t);for(const[x,y]of Object.entries(a)){if(x==='class')n.className=y;else if(x==='on')for(const[e,f]of Object.entries(y))n.addEventListener(e,f);else if(y!==false&&y!=null)n.setAttribute(x,y)}k.flat().forEach(c=>n.append(c.nodeType?c:document.createTextNode(c)));return n};
+const status=(t,c='')=>{const s=$('#status');s.textContent=t;s.className='msg '+c};
+const dirty=()=>{DIRTY=JSON.stringify(DATA)!==ORIG;status(DIRTY?'Unsaved changes.':'Everything is saved.',DIRTY?'bad':'ok')};
+
+/* ---------- token vault (encrypted in this browser only) ---------- */
+const b64=b=>btoa(String.fromCharCode(...new Uint8Array(b))),ub64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+async function key(pass,salt){const m=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:250000,hash:'SHA-256'},m,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
+async function seal(tok,pass){const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));const k=await key(pass,salt);const c=await crypto.subtle.encrypt({name:'AES-GCM',iv},k,new TextEncoder().encode(tok));localStorage.setItem('dv1',JSON.stringify({s:b64(salt),i:b64(iv),c:b64(c)}))}
+async function unseal(pass){const o=JSON.parse(localStorage.getItem('dv1'));const k=await key(pass,ub64(o.s));const p=await crypto.subtle.decrypt({name:'AES-GCM',iv:ub64(o.i)},k,ub64(o.c));return new TextDecoder().decode(p)}
+
+/* ---------- GitHub API ---------- */
+async function gh(path,opt={}){const r=await fetch(API+path,{...opt,headers:{Authorization:'Bearer '+TOKEN,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',...(opt.headers||{})}});
+  if(!r.ok){let m='';try{m=(await r.json()).message}catch(_){}const e=new Error(r.status===401?'Token rejected (wrong or expired).':r.status===403||r.status===404?'No access. Check the token has Contents: read and write on this repository.':(m||('Error '+r.status)));e.status=r.status;throw e}return r.json()}
+const enc=s=>{const u=new TextEncoder().encode(s);let b='';u.forEach(x=>b+=String.fromCharCode(x));return btoa(b)};
+const dec=s=>new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\n/g,'')),c=>c.charCodeAt(0)));
+async function load(){const j=await gh('data.json?ref='+CFG.branch+'&t='+Date.now());SHA=j.sha;DATA=JSON.parse(dec(j.content));ORIG=JSON.stringify(DATA);DIRTY=false}
+async function save(){const j=await gh('data.json',{method:'PUT',body:JSON.stringify({message:'Update site content from dashboard',content:enc(JSON.stringify(DATA,null,2)+'\n'),sha:SHA,branch:CFG.branch})});SHA=j.content.sha;ORIG=JSON.stringify(DATA);DIRTY=false}
+
+/* ---------- helpers ---------- */
+const okUrl=u=>/^https:\/\/[^\s]+$/.test(u);
+const f=(label,obj,k,o={})=>{const i=o.area?el('textarea',{}):el('input',{type:o.type||'text'});i.value=obj[k]==null?'':obj[k];i.addEventListener('input',()=>{obj[k]=i.value;dirty()});return el('div',{},el('label',{},label),i)};
+function resize(file,max=1600){return new Promise((res,rej)=>{const img=new Image();img.onload=()=>{const s=Math.min(1,max/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);c.getContext('2d').drawImage(img,0,0,c.width,c.height);c.toBlob(b=>{const r=new FileReader();r.onload=()=>res(r.result.split(',')[1]);r.readAsDataURL(b)},'image/jpeg',.86)};img.onerror=()=>rej(new Error('Not an image'));img.src=URL.createObjectURL(file)})}
+async function uploadImage(file){const data=await resize(file);const name='img/project-'+Date.now()+'.jpg';await gh(name,{method:'PUT',body:JSON.stringify({message:'Add project image from dashboard',content:data,branch:CFG.branch})});return name}
+const move=(a,i,d)=>{const j=i+d;if(j<0||j>=a.length)return;[a[i],a[j]]=[a[j],a[i]]};
+
+/* ---------- views ---------- */
+const TABS=[['home','Home'],['projects','Projects'],['profile','Profile & texts'],['services','Services, skills, experience'],['links','Contact links']];
+function tabs(){const t=$('#tabs');t.replaceChildren(...TABS.map(([k,n])=>el('button',{class:'tab'+(TAB===k?' on':''),on:{click:()=>{TAB=k;render()}}},n)))}
+function render(){tabs();const v=$('#view');v.replaceChildren();({home:vHome,projects:vProjects,profile:vProfile,services:vServices,links:vLinks})[TAB](v);dirty()}
+
+function vHome(v){
+  v.append(el('div',{class:'card'},el('h2',{},'Visitors'),
+    CFG.statsUrl?el('p',{},'Open your private statistics: visits, where visitors came from (LinkedIn, Behance...), country, device, and which buttons were clicked (Behance, LinkedIn, WhatsApp, email, CV, projects).'):el('p',{class:'muted'},'Statistics are not connected yet.'),
+    CFG.statsUrl?el('div',{class:'acts'},el('a',{class:'btn',href:CFG.statsUrl,target:'_blank',rel:'noopener',style:'text-decoration:none'},'Open visitor statistics')):''));
+  const box=el('div',{class:'card'},el('h2',{},'Quick numbers'),el('p',{class:'muted',id:'qn'},'Add your GoatCounter API key below to see numbers here. It stays in this browser only.'));
+  v.append(box,statsKeyCard());loadStats();
+  v.append(el('div',{class:'card'},el('h2',{},'Site content'),el('p',{class:'muted'},'Projects: '+DATA.projects.length+' · Skills: '+DATA.skills.length+' · Experience entries: '+DATA.experience.length),el('p',{class:'muted'},'Every save is a version in GitHub. To go back, open the history and restore an older version of data.json.'),el('a',{href:'https://github.com/'+CFG.owner+'/'+CFG.repo+'/commits/'+CFG.branch+'/data.json',target:'_blank',rel:'noopener'},'Open version history')))}
+function statsKeyCard(){const i=el('input',{type:'password',placeholder:'GoatCounter API key',autocomplete:'off'});i.value=sessionStorage.getItem('gck')||'';const b=el('button',{class:'btn s',on:{click:()=>{sessionStorage.setItem('gck',i.value.trim());loadStats()}}},'Show numbers');return el('div',{class:'card'},el('h3',{},'Numbers inside this dashboard (optional)'),el('p',{class:'muted'},'Create the key in GoatCounter: Settings, API. Needs only read access. Kept for this browser session only.'),i,el('div',{class:'acts'},b))}
+async function loadStats(){const k=sessionStorage.getItem('gck'),box=$('#qn');if(!k||!CFG.statsCode||!box)return;
+  try{const base='https://'+CFG.statsCode+'.goatcounter.com/api/v0/';const H={headers:{Authorization:'Bearer '+k}};
+    const end=new Date().toISOString().slice(0,10),start=new Date(Date.now()-29*864e5).toISOString().slice(0,10);
+    const q='?start='+start+'&end='+end;
+    const [tot,refs,locs,sys,brs]=await Promise.all([fetch(base+'stats/total'+q,H),fetch(base+'stats/toprefs'+q,H),fetch(base+'stats/locations'+q,H),fetch(base+'stats/systems'+q,H),fetch(base+'stats/browsers'+q,H)].map(p=>p.then(r=>{if(!r.ok)throw new Error('GoatCounter '+r.status);return r.json()})));
+    const rows=(t,a)=>el('div',{},el('h3',{},t),el('table',{},...(a||[]).slice(0,8).map(x=>el('tr',{},el('td',{},x.name||x.id||'Direct / unknown'),el('td',{style:'text-align:right'},String(x.count))))));
+    const evs=await fetch(base+'stats/hits'+q+'&include_paths=',H).then(r=>r.ok?r.json():null).catch(()=>null);
+    const clicks=((evs&&evs.hits)||[]).filter(h=>String(h.path).startsWith('click-')||String(h.path).startsWith('project-'));
+    box.replaceWith(el('div',{id:'qn'},el('div',{class:'stat'},el('div',{},'Visitors, 30 days',el('b',{},String(tot.total_utc||tot.total||0))),el('div',{},'Page views',el('b',{},String(tot.total||0)))),
+      rows('Where from',refs.stats),rows('Country',locs.stats),rows('Device (system)',sys.stats),rows('Browser',brs.stats),
+      el('h3',{},'Button clicks'),el('table',{},...(clicks.length?clicks.map(h=>el('tr',{},el('td',{},h.path.replace(/^click-/,'').replace(/^project-/,'project: ')),el('td',{style:'text-align:right'},String(h.count)))):[el('tr',{},el('td',{class:'muted'},'No clicks yet'))]))));
+  }catch(e){box.textContent='Could not load numbers here ('+e.message+'). Use the button above to open the statistics page.'}}
+
+function vProjects(v){
+  DATA.projects.forEach((p,i)=>{
+    const card=el('div',{class:'card'});
+    const img=el('img',{class:'thumb',src:'../'+p.image,alt:''});
+    const file=el('input',{type:'file',accept:'image/*',style:'display:none'});
+    file.addEventListener('change',async()=>{if(!file.files[0])return;try{status('Uploading image...');p.image=await uploadImage(file.files[0]);img.src='../'+p.image;dirty();status('Image uploaded. Remember to save.','ok')}catch(e){status(e.message,'bad')}});
+    const chips=f('Tags, separated by commas',{c:(p.chips||[]).join(', ')},'c');$('input',chips).addEventListener('input',e=>{p.chips=e.target.value.split(',').map(x=>x.trim()).filter(Boolean);dirty()});
+    card.append(el('div',{class:'proj'},el('div',{},img,el('div',{class:'acts'},el('button',{class:'btn s',on:{click:()=>file.click()}},'Change image'),file)),
+      el('div',{},f('Title',p,'title'),f('Label above the title (example: Fintech · Mobile App)',p,'tag'),f('Short description',p,'desc'),chips,f('Project link (Behance, https://...)',p,'link'),f('Image description (for accessibility)',p,'alt'))));
+    card.append(el('div',{class:'acts'},el('button',{class:'btn s',on:{click:()=>{move(DATA.projects,i,-1);render()}}},'Move up'),el('button',{class:'btn s',on:{click:()=>{move(DATA.projects,i,1);render()}}},'Move down'),el('button',{class:'btn d',on:{click:()=>{if(confirm('Delete "'+p.title+'"?')){DATA.projects.splice(i,1);render()}}}},'Delete')));
+    v.append(card)});
+  v.append(el('button',{class:'btn',on:{click:()=>{DATA.projects.push({title:'New project',tag:'Category · Type',desc:'Short description.',chips:['Figma'],link:'https://www.behance.net/mostafagafaar',image:'img/p3.jpg',alt:'New project cover'});render();scrollTo(0,document.body.scrollHeight)}}},'Add project'),el('p',{class:'muted'},'New projects start with a placeholder image. Use "Change image" to upload the real cover (resized automatically). Use landscape images about 4:3.'))}
+
+function vProfile(v){const P=DATA.profile,T=DATA.texts;
+  v.append(el('div',{class:'card'},el('h2',{},'Hero'),el('div',{class:'row'},f('First name',P,'firstName'),f('Last name',P,'lastName')),f('Job title',P,'role'),f('Short line under the logo',P,'logoRole'),f('Bio',P,'bio',{area:1}),f('Side text (new line = line break)',P,'tagline',{area:1}),f('Availability line',P,'availability')));
+  P.stats.forEach((s,i)=>v.append(el('div',{class:'card'},el('h3',{},'Number '+(i+1)),el('div',{class:'row'},f('Value (example: 20+)',s,'value'),f('Label (new line = line break)',s,'label',{area:1})))));
+  v.append(el('div',{class:'card'},el('h2',{},'Section texts'),f('Work section subtitle',T,'workSub'),f('Services side text',T,'servicesSide',{area:1}),f('Contact panel title',T,'contactLead'),f('Contact heading',T,'contactHeading'),f('Closing text',T,'thanksText',{area:1})))}
+
+function vServices(v){
+  v.append(el('div',{class:'card'},el('h2',{},'Service pills'),el('p',{class:'muted'},'The six floating pills. You can change their text. Their positions are part of the design.'),...DATA.services.map(s=>f('Pill',s,'text'))));
+  const sk=el('div',{class:'card'},el('h2',{},'Skills & tools'));
+  DATA.skills.forEach((s,i)=>{const sel=el('select',{},...ICONS.map(x=>el('option',{value:x},x)));sel.value=s.icon;sel.addEventListener('change',()=>{s.icon=sel.value;dirty()});const t=el('input',{type:'text'});t.value=s.text;t.addEventListener('input',()=>{s.text=t.value;dirty()});
+    sk.append(el('div',{class:'row',style:'grid-template-columns:2fr 1fr auto auto auto;align-items:end;margin-top:8px'},el('div',{},t),el('div',{},sel),el('button',{class:'btn s',on:{click:()=>{move(DATA.skills,i,-1);render()}}},'↑'),el('button',{class:'btn s',on:{click:()=>{move(DATA.skills,i,1);render()}}},'↓'),el('button',{class:'btn d',on:{click:()=>{DATA.skills.splice(i,1);render()}}},'✕')))});
+  sk.append(el('div',{class:'acts'},el('button',{class:'btn s',on:{click:()=>{DATA.skills.push({text:'New skill',icon:'sparkle'});render()}}},'Add skill')));v.append(sk);
+  DATA.experience.forEach((x,i)=>v.append(el('div',{class:'card'},el('h3',{},'Experience '+(i+1)),f('Title and company',x,'title'),f('Period',x,'period'),f('Description',x,'text',{area:1}),el('div',{class:'acts'},el('button',{class:'btn s',on:{click:()=>{move(DATA.experience,i,-1);render()}}},'Move up'),el('button',{class:'btn s',on:{click:()=>{move(DATA.experience,i,1);render()}}},'Move down'),el('button',{class:'btn d',on:{click:()=>{if(confirm('Delete this entry?')){DATA.experience.splice(i,1);render()}}}},'Delete')))));
+  v.append(el('button',{class:'btn',on:{click:()=>{DATA.experience.push({title:'Role, Company',period:'Month Year – Present',text:'What you did.'});render()}}},'Add experience'))}
+
+function vLinks(v){const L=DATA.links;v.append(el('div',{class:'card'},el('h2',{},'Contact links'),f('Behance link',L,'behance'),f('Behance name shown',L,'behanceHandle'),f('LinkedIn link',L,'linkedin'),f('LinkedIn name shown',L,'linkedinHandle'),f('WhatsApp number for the link (digits only, with country code)',L,'whatsappNumber'),f('WhatsApp number shown',L,'whatsappDisplay'),f('Email',L,'email'),el('p',{class:'muted'},'The contact form sends to the email set in Web3Forms, not this one.')))}
+
+function validate(){const bad=[];DATA.projects.forEach(p=>{if(!p.title.trim())bad.push('A project has no title.');if(!okUrl(p.link))bad.push('"'+p.title+'": link must start with https://');if(!/^(img\/[\w.\-]+)$/.test(p.image))bad.push('"'+p.title+'": image path is not valid.')});
+  const L=DATA.links;['behance','linkedin'].forEach(k=>{if(!okUrl(L[k]))bad.push(k+' link must start with https://')});if(!/^\d{8,15}$/.test(L.whatsappNumber))bad.push('WhatsApp number must be digits only.');if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(L.email))bad.push('Email is not valid.');return bad}
+
+/* ---------- start ---------- */
+async function start(){try{status('Loading...');await load();$('#gate').classList.add('hide');$('#app').classList.remove('hide');$('#live').href=CFG.site;render()}catch(e){TOKEN='';$('#g-msg').textContent=e.message;$('#gate').classList.remove('hide');$('#app').classList.add('hide')}}
+const hasVault=!!localStorage.getItem('dv1');
+$('#g-new').classList.toggle('hide',hasVault);$('#g-unlock').classList.toggle('hide',!hasVault);
+$('#go-new').onclick=async()=>{const t=$('#tok').value.trim();if(!/^(github_pat_|ghp_)/.test(t)){$('#g-msg').textContent='That does not look like a GitHub token.';return}
+  if(!$('#noremember').checked){const p=$('#pass1').value;if(p.length<6){$('#g-msg').textContent='Choose a passphrase with at least 6 characters.';return}await seal(t,p)}
+  TOKEN=t;$('#tok').value='';$('#g-msg').textContent='';start()};
+$('#go-unlock').onclick=async()=>{try{TOKEN=await unseal($('#pass2').value);$('#pass2').value='';$('#g-msg').textContent='';start()}catch(_){$('#g-msg').textContent='Wrong passphrase.'}};
+$('#forget').onclick=()=>{localStorage.removeItem('dv1');location.reload()};
+$('#lock').onclick=()=>{if(!DIRTY||confirm('You have unsaved changes. Lock anyway?'))location.reload()};
+$('#reload').onclick=async()=>{if(DIRTY&&!confirm('Discard your unsaved changes?'))return;try{await load();render();status('Reloaded.','ok')}catch(e){status(e.message,'bad')}};
+$('#save').onclick=async()=>{const b=validate();if(b.length){status(b[0],'bad');alert(b.join('\n'));return}$('#save').disabled=true;try{status('Saving...');await save();status('Saved. The site updates in about 1 minute.','ok')}catch(e){status(e.status===409?'Someone changed the data meanwhile. Press Discard changes and try again.':e.message,'bad')}$('#save').disabled=false};
+addEventListener('beforeunload',e=>{if(DIRTY){e.preventDefault();e.returnValue=''}});
+})();
+</script></body></html>
