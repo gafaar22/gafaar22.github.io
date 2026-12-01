@@ -112,16 +112,17 @@ async function loadStats(){const box=$('#qn');if(!box)return;
     const names={'click-behance':'Behance','click-linkedin':'LinkedIn','click-whatsapp':'WhatsApp','click-email':'Email','click-cv':'CV download'};
     const ck={};Object.entries(S.clicks||{}).forEach(([p,c])=>{const k=p.replace(/^click-/,'').replace(/^project-/,'project: ');const base=k.split('-')[0];const key=p.startsWith('click-')?('click-'+base):p;ck[key]=(ck[key]||0)+c});
     const clickRows=Object.entries(ck).sort((a,b)=>b[1]-a[1]).map(([p,c])=>el('tr',{},el('td',{},names[p]||p.replace(/^click-/,'').replace(/^project-/,'project: ')),el('td',{style:'text-align:right'},String(c))));
-    const vis=(S.rows||[]).filter(x=>!x.event).slice(-100).reverse();
-    const tbl=el('table',{class:'vt'},el('tr',{},...['Time','From','Country','Device','Browser','Page'].map(h=>el('th',{style:'text-align:left;padding:4px 8px'},h))),
-      ...(vis.length?vis.map(x=>el('tr',{},...[ago(x.t),refName(x.ref),x.country||'Unknown',x.system||'',x.browser||'',x.page||'/'].map(c=>el('td',{style:'padding:4px 8px'},c)))):[el('tr',{},el('td',{class:'muted',colspan:'6'},'Visit details start after the setup time. New visits will appear here.'))]));
+    const vis=(S.rows||[]).filter(x=>!x.event).reverse();
+    const shown=vis.length;
+    const tbl=el('table',{class:'vt',style:'width:100%'},el('tr',{},...['#','Time','Source','Country','Device','Browser','Page'].map(h=>el('th',{style:'text-align:left;padding:6px 8px;white-space:nowrap'},h))),
+      ...(shown?vis.map((x,n)=>el('tr',{},...[String(shown-n),ago(x.t),refName(x.ref),x.country||'Unknown',x.system||'',x.browser||'',x.page||'/'].map(c=>el('td',{style:'padding:6px 8px;white-space:nowrap'},c)))):[el('tr',{},el('td',{class:'muted',colspan:'7'},'No visit details yet. New visits will appear here within about an hour.'))]));
+    const missing=Math.max(0,(S.total||0)-shown);
     box.replaceChildren(el('h2',{},'Visitors'),
       el('div',{class:'stat'},el('div',{},'Total visitors',el('b',{},String(S.unique??S.total??0))),el('div',{},'Page views',el('b',{},String(S.total??0)))),
-      el('p',{class:'muted'},'Updated '+ago(S.updated)+' (refreshes about every hour).'),
-      lst('Where from',S.refs,x=>refName(x.name)),lst('Country',S.locations),lst('Device',S.systems),lst('Browser',S.browsers),
-      el('h3',{},'Button clicks'),el('table',{},...(clickRows.length?clickRows:[el('tr',{},el('td',{class:'muted'},'No clicks yet'))])),
-      el('h3',{},'Recent visits'),el('div',{style:'overflow-x:auto'},tbl),
-      CFG.statsUrl?el('p',{class:'muted'},'Full details: ',el('a',{href:CFG.statsUrl,target:'_blank',rel:'noopener'},'GoatCounter')):'');
+      el('h3',{},'Every visit (newest first)'),el('div',{style:'overflow-x:auto'},tbl),
+      missing?el('p',{class:'muted'},missing+' earlier visit(s) are in the total but have no details (details are kept from 1 Dec 22:05 on).'):'',
+      el('p',{class:'muted'},'Updated '+ago(S.updated)+' (refreshes about every hour). No IP addresses or personal data are stored.'),
+      el('h3',{},'Button clicks'),el('table',{},...(clickRows.length?clickRows:[el('tr',{},el('td',{class:'muted'},'No clicks yet'))])));
   }catch(e){box.replaceChildren(el('h2',{},'Visitors'),el('p',{class:'muted'},'Could not load numbers ('+e.message+').'))}}
 
 let EDIT=null;
