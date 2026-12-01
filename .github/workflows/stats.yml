@@ -49,7 +49,7 @@ jobs:
           cursor = old.get('cursor', 0)
           note = ''
           try:
-              ex = call('export', 'POST', {'start_from_hit_id': cursor})
+              ex = call('export', 'POST', ({'start_from_hit_id': cursor} if cursor else {}))
               for _ in range(30):
                   info = call('export/%s' % ex['id'])
                   if info.get('finished_at'):
@@ -69,7 +69,7 @@ jobs:
                                    'system': g('System'), 'screen': g('Screen size')})
                   cursor = info.get('last_hit_id', cursor) or cursor
           except urllib.error.HTTPError as e:
-              note = 'export skipped (%s)' % e.code
+              note = 'export skipped (%s) %s' % (e.code, e.read().decode('utf-8','replace')[:200])
           rows = rows[-500:]
           res = {'updated': datetime.datetime.utcnow().strftime('%Y-%m-%dT%H:%M:%SZ'),
                  'total': tot.get('total', 0), 'unique': tot.get('total_utc', 0), 'refs': refs, 'locations': locs,
