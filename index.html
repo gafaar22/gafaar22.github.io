@@ -814,7 +814,7 @@ form.addEventListener('submit',e=>{e.preventDefault();
   let settled=false;
   /* instant feedback: the request runs in the background; the status line is corrected if it fails or is slow */
   b.classList.remove('load');b.classList.add('done');$('.tx',b).textContent='Message sent';
-  st.className='fstat ok';st.textContent='Thank you, sending your message now.';
+  st.className='fstat ok';st.textContent='Your message was sent. I will get back to you soon.';
   const vals=[$('#fn').value,$('#fe').value,$('#fm').value];form.reset();
   const slow=setTimeout(()=>{if(settled)return;st.className='fstat';st.innerHTML='Still sending, this is taking longer than usual. If you do not hear back, you can also '+mailA+'.'},20000);
   setTimeout(()=>{b.classList.remove('done');$('.tx',b).textContent='Send';b.disabled=false},3500);
@@ -822,7 +822,7 @@ form.addEventListener('submit',e=>{e.preventDefault();
     body:JSON.stringify({name,email,message:msg,_subject:'Portfolio message from '+name,_replyto:email,_template:'table',_captcha:'false'})})
   .then(r=>r.json().then(j=>({ok:r.ok&&String(j.success)!=='false',j})))
   .then(({ok})=>{if(!ok)throw 0;settled=true;clearTimeout(slow);
-    st.className='fstat ok';st.textContent='Thank you, your message was delivered. I will get back to you soon.'})
+    st.className='fstat ok';st.textContent='Your message was sent. I will get back to you soon.'})
   .catch(()=>{settled=true;clearTimeout(slow);
     $('#fn').value=vals[0];$('#fe').value=vals[1];$('#fm').value=vals[2];
     st.className='fstat bad';st.innerHTML='Sorry, the message did not go through. Please try again or '+mailA+'.'});
