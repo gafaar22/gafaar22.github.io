@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "profile": {
+    "firstName": "Mostafa",
+    "lastName": "Gaafar",
+    "role": "UI/UX Designer",
+    "logoRole": "UI UX Designer",
+    "bio": "I design clean, user-centered digital products, from enterprise ERP systems and admin dashboards to mobile apps, turning complex workflows into simple, beautiful experiences.",
+    "tagline": "Turning ideas into\npolished digital products",
+    "stats": [
+      {"value": "4+", "label": "Years\nExperience"},
+      {"value": "20+", "label": "Projects\nDelivered"}
+    ],
+    "availability": "Available for new projects"
+  },
+  "links": {
+    "behance": "https://www.behance.net/mostafagafaar",
+    "behanceHandle": "mostafagafaar",
+    "linkedin": "https://www.linkedin.com/in/mostafa-gaafar-812a95365/",
+    "linkedinHandle": "mostafa-gaafar",
+    "whatsappNumber": "201067846725",
+    "whatsappDisplay": "01067846725",
+    "email": "mostafagaafar06@gmail.com"
+  },
+  "texts": {
+    "workSub": "Three case studies, each built around one clear problem.",
+    "servicesSide": "Product design from first sketch to a working design system, for web, mobile and admin tools.",
+    "contactLead": "Have a project in mind? Let's talk.",
+    "contactHeading": "Let's build something great together",
+    "thanksText": "Have a project in mind? I would love to hear about it. Get in touch and let us start building."
+  },
+  "projects": [
+    {"title": "EasyPay", "tag": "Fintech · Mobile App", "desc": "Banking and exchange wallet app.", "chips": ["Figma", "Design System", "Prototyping"], "link": "https://www.behance.net/gallery/259181703/EasyPay-_-Fintech-App-UIUX-Case-Study", "image": "img/easypay.jpg", "alt": "EasyPay fintech app case study cover"},
+    {"title": "PMUX", "tag": "Events · Dashboard + Mobile App", "desc": "Event management app and dashboard.", "chips": ["Figma", "Dashboard Design", "Mobile App"], "link": "https://www.behance.net/gallery/241141351/PMUX-Event-Management-Mobile-App-Admin-Dashboard", "image": "img/pmux.jpg", "alt": "PMUX event platform case study cover"},
+    {"title": "Wardly", "tag": "B2B · Website · Arabic/RTL", "desc": "B2B supplier platform in Arabic/RTL.", "chips": ["Figma", "Responsive Design", "Arabic/RTL"], "link": "https://www.behance.net/gallery/239570793/Wardly-Saudi-B2B-Suppliers-Platform-UIUX-Case-Study", "image": "img/p3.jpg", "alt": "Wardly B2B platform case study cover"}
+  ],
+  "services": [
+    {"text": "UI/UX Design", "hot": false, "x": -260, "y": 66, "r": -11},
+    {"text": "Admin Dashboards & ERP Systems", "hot": true, "x": -30, "y": 134, "r": -5},
+    {"text": "Mobile App Design", "hot": false, "x": 320, "y": 0, "r": -3},
+    {"text": "Design Systems", "hot": false, "x": -330, "y": 0, "r": -2},
+    {"text": "UX Research & Wireframing", "hot": false, "x": -10, "y": 0, "r": 1.5},
+    {"text": "Landing Pages & Websites", "hot": true, "x": 225, "y": 66, "r": 9}
+  ],
+  "skills": [
+    {"text": "User Interface", "icon": "pen"},
+    {"text": "User Experience", "icon": "layout"},
+    {"text": "Interaction Design", "icon": "play"},
+    {"text": "Information Architecture", "icon": "grid"},
+    {"text": "Wireframe", "icon": "layout"},
+    {"text": "Prototyping", "icon": "play"},
+    {"text": "Usability Testing", "icon": "search"},
+    {"text": "Visual Design", "icon": "image"},
+    {"text": "Problem-solving", "icon": "sparkle"},
+    {"text": "Figma", "icon": "figma"},
+    {"text": "Adobe XD", "icon": "vector"},
+    {"text": "Adobe Photoshop", "icon": "image"}
+  ],
+  "experience": [
+    {"title": "UX/UI Designer, Hanafy® Company", "period": "Jan 2025 – Present", "text": "Designing interfaces for e-commerce websites, ERP systems and dashboards. Building interactive prototypes and improving navigation for cosmetic courses and studio services apps."},
+    {"title": "UX/UI Designer, Arab Apps", "period": "Sep 2022 – Dec 2024", "text": "Designed interfaces for educational, music and accounting apps, optimized navigation for sports and service apps, and built accessible websites for transport, public services and fintech."}
+  ]
+}
