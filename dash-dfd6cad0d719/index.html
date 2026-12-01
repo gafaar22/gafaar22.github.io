@@ -28,7 +28,7 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--ac);outline-offs
 .msg{font-size:14px}.msg.ok{color:var(--ok)}.msg.bad{color:var(--bad)}
 .muted{color:var(--t2);font-size:13px}
 .proj{display:grid;grid-template-columns:96px 1fr;gap:14px}@media(max-width:600px){.proj{grid-template-columns:1fr}}
-.thumb{width:96px;height:72px;object-fit:cover;border-radius:10px;background:#0E0E14;border:1px solid var(--line)}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}.pcard{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden;display:flex;flex-direction:column}.pcover{width:100%;aspect-ratio:4/3;object-fit:cover;background:#0E0E14;display:block}.pbody{padding:12px 14px 14px}.pbody h3{margin:0 0 4px}.pbody p{margin:0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.phead{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}.phead h2{margin:0}.thumb{width:96px;height:72px;object-fit:cover;border-radius:10px;background:#0E0E14;border:1px solid var(--line)}
 .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .stat{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
 .stat div{background:#0E0E14;border:1px solid var(--line);border-radius:12px;padding:12px}.stat b{display:block;font-size:22px}
@@ -95,42 +95,66 @@ const move=(a,i,d)=>{const j=i+d;if(j<0||j>=a.length)return;[a[i],a[j]]=[a[j],a[
 
 /* ---------- views ---------- */
 const TABS=[['home','Home'],['projects','Projects'],['profile','Profile & texts'],['services','Services, skills, experience'],['links','Contact links']];
-function tabs(){const t=$('#tabs');t.replaceChildren(...TABS.map(([k,n])=>el('button',{class:'tab'+(TAB===k?' on':''),on:{click:()=>{TAB=k;render()}}},n)))}
+function tabs(){const t=$('#tabs');t.replaceChildren(...TABS.map(([k,n])=>el('button',{class:'tab'+(TAB===k?' on':''),on:{click:()=>{TAB=k;EDIT=null;render()}}},n)))}
 function render(){tabs();const v=$('#view');v.replaceChildren();({home:vHome,projects:vProjects,profile:vProfile,services:vServices,links:vLinks})[TAB](v);dirty()}
 
 function vHome(v){
   v.append(el('div',{class:'card'},el('h2',{},'Visitors'),
     CFG.statsUrl?el('p',{},'Open your private statistics: visits, where visitors came from (LinkedIn, Behance...), country, device, and which buttons were clicked (Behance, LinkedIn, WhatsApp, email, CV, projects).'):el('p',{class:'muted'},'Statistics are not connected yet.'),
     CFG.statsUrl?el('div',{class:'acts'},el('a',{class:'btn',href:CFG.statsUrl,target:'_blank',rel:'noopener',style:'text-decoration:none'},'Open visitor statistics')):''));
-  const box=el('div',{class:'card'},el('h2',{},'Quick numbers'),el('p',{class:'muted',id:'qn'},'Add your GoatCounter API key below to see numbers here. It stays in this browser only.'));
-  v.append(box,statsKeyCard());loadStats();
+  v.append(el('div',{class:'card',id:'qn'},el('h2',{},'Visitors'),el('p',{class:'muted'},'Loading numbers...')));loadStats();
   v.append(el('div',{class:'card'},el('h2',{},'Site content'),el('p',{class:'muted'},'Projects: '+DATA.projects.length+' · Skills: '+DATA.skills.length+' · Experience entries: '+DATA.experience.length),el('p',{class:'muted'},'Every save is a version in GitHub. To go back, open the history and restore an older version of data.json.'),el('a',{href:'https://github.com/'+CFG.owner+'/'+CFG.repo+'/commits/'+CFG.branch+'/data.json',target:'_blank',rel:'noopener'},'Open version history')))}
-function statsKeyCard(){const i=el('input',{type:'password',placeholder:'GoatCounter API key',autocomplete:'off'});i.value=sessionStorage.getItem('gck')||'';const b=el('button',{class:'btn s',on:{click:()=>{sessionStorage.setItem('gck',i.value.trim());loadStats()}}},'Show numbers');return el('div',{class:'card'},el('h3',{},'Numbers inside this dashboard (optional)'),el('p',{class:'muted'},'Create the key in GoatCounter: Settings, API. Needs only read access. Kept for this browser session only.'),i,el('div',{class:'acts'},b))}
-async function loadStats(){const k=sessionStorage.getItem('gck'),box=$('#qn');if(!k||!CFG.statsCode||!box)return;
-  try{const base='https://'+CFG.statsCode+'.goatcounter.com/api/v0/';const H={headers:{Authorization:'Bearer '+k}};
-    const end=new Date().toISOString().slice(0,10),start=new Date(Date.now()-29*864e5).toISOString().slice(0,10);
-    const q='?start='+start+'&end='+end;
-    const [tot,refs,locs,sys,brs]=await Promise.all([fetch(base+'stats/total'+q,H),fetch(base+'stats/toprefs'+q,H),fetch(base+'stats/locations'+q,H),fetch(base+'stats/systems'+q,H),fetch(base+'stats/browsers'+q,H)].map(p=>p.then(r=>{if(!r.ok)throw new Error('GoatCounter '+r.status);return r.json()})));
-    const rows=(t,a)=>el('div',{},el('h3',{},t),el('table',{},...(a||[]).slice(0,8).map(x=>el('tr',{},el('td',{},x.name||x.id||'Direct / unknown'),el('td',{style:'text-align:right'},String(x.count))))));
-    const evs=await fetch(base+'stats/hits'+q+'&include_paths=',H).then(r=>r.ok?r.json():null).catch(()=>null);
-    const clicks=((evs&&evs.hits)||[]).filter(h=>String(h.path).startsWith('click-')||String(h.path).startsWith('project-'));
-    box.replaceWith(el('div',{id:'qn'},el('div',{class:'stat'},el('div',{},'Visitors, 30 days',el('b',{},String(tot.total_utc||tot.total||0))),el('div',{},'Page views',el('b',{},String(tot.total||0)))),
-      rows('Where from',refs.stats),rows('Country',locs.stats),rows('Device (system)',sys.stats),rows('Browser',brs.stats),
-      el('h3',{},'Button clicks'),el('table',{},...(clicks.length?clicks.map(h=>el('tr',{},el('td',{},h.path.replace(/^click-/,'').replace(/^project-/,'project: ')),el('td',{style:'text-align:right'},String(h.count)))):[el('tr',{},el('td',{class:'muted'},'No clicks yet'))]))));
-  }catch(e){box.textContent='Could not load numbers here ('+e.message+'). Use the button above to open the statistics page.'}}
+function ago(t){const d=new Date(t);if(isNaN(d))return t||'';const m=Math.round((Date.now()-d)/6e4);if(m<1)return 'just now';if(m<60)return m+' min ago';if(m<1440)return Math.round(m/60)+' h ago';return d.toISOString().slice(0,16).replace('T',' ')}
+function refName(r){if(!r)return 'Direct / unknown';const x=r.toLowerCase();if(x.includes('whatsapp'))return 'WhatsApp';if(x.includes('linkedin'))return 'LinkedIn';if(x.includes('behance'))return 'Behance';if(x.includes('google'))return 'Google';if(x.includes('facebook')||x.includes('fb.'))return 'Facebook';if(x.includes('instagram'))return 'Instagram';return r.replace(/^https?:\/\//,'').replace(/\/$/,'')}
+async function loadStats(){const box=$('#qn');if(!box)return;
+  try{const r=await fetch('stats.json?'+Date.now());if(!r.ok)throw new Error(r.status===404?'The first update has not run yet. Try again in a few minutes.':('HTTP '+r.status));const S=await r.json();
+    const lst=(t,a,f)=>el('div',{},el('h3',{},t),el('table',{},...((a||[]).slice(0,8).map(x=>el('tr',{},el('td',{},f?f(x):(x.name||'Unknown')),el('td',{style:'text-align:right'},String(x.count))))||[])));
+    const names={'click-behance':'Behance','click-linkedin':'LinkedIn','click-whatsapp':'WhatsApp','click-email':'Email','click-cv':'CV download'};
+    const ck={};Object.entries(S.clicks||{}).forEach(([p,c])=>{const k=p.replace(/^click-/,'').replace(/^project-/,'project: ');const base=k.split('-')[0];const key=p.startsWith('click-')?('click-'+base):p;ck[key]=(ck[key]||0)+c});
+    const clickRows=Object.entries(ck).sort((a,b)=>b[1]-a[1]).map(([p,c])=>el('tr',{},el('td',{},names[p]||p.replace(/^click-/,'').replace(/^project-/,'project: ')),el('td',{style:'text-align:right'},String(c))));
+    const vis=(S.rows||[]).filter(x=>!x.event).slice(-100).reverse();
+    const tbl=el('table',{class:'vt'},el('tr',{},...['Time','From','Country','Device','Browser','Page'].map(h=>el('th',{style:'text-align:left;padding:4px 8px'},h))),
+      ...(vis.length?vis.map(x=>el('tr',{},...[ago(x.t),refName(x.ref),x.country||'Unknown',x.system||'',x.browser||'',x.page||'/'].map(c=>el('td',{style:'padding:4px 8px'},c)))):[el('tr',{},el('td',{class:'muted',colspan:'6'},'Visit details start after the setup time. New visits will appear here.'))]));
+    box.replaceChildren(el('h2',{},'Visitors'),
+      el('div',{class:'stat'},el('div',{},'Total visitors',el('b',{},String(S.unique??S.total??0))),el('div',{},'Page views',el('b',{},String(S.total??0)))),
+      el('p',{class:'muted'},'Updated '+ago(S.updated)+' (refreshes about every hour).'),
+      lst('Where from',S.refs,x=>refName(x.name)),lst('Country',S.locations),lst('Device',S.systems),lst('Browser',S.browsers),
+      el('h3',{},'Button clicks'),el('table',{},...(clickRows.length?clickRows:[el('tr',{},el('td',{class:'muted'},'No clicks yet'))])),
+      el('h3',{},'Recent visits'),el('div',{style:'overflow-x:auto'},tbl),
+      CFG.statsUrl?el('p',{class:'muted'},'Full details: ',el('a',{href:CFG.statsUrl,target:'_blank',rel:'noopener'},'GoatCounter')):'');
+  }catch(e){box.replaceChildren(el('h2',{},'Visitors'),el('p',{class:'muted'},'Could not load numbers ('+e.message+').'))}}
 
+let EDIT=null;
+function projCard(p,i){
+  const c=el('div',{class:'pcard'});
+  c.append(el('img',{class:'pcover',src:'../'+p.image,alt:''}),
+    el('div',{class:'pbody'},el('h3',{},p.title||'Untitled'),el('p',{class:'muted'},p.desc||''),
+      el('div',{class:'acts'},el('button',{class:'btn s',on:{click:()=>{EDIT={i,p,isNew:false};render();scrollTo(0,0)}}},'Edit'),
+        el('a',{class:'btn s',href:p.link||'#',target:'_blank',rel:'noopener',style:'text-decoration:none'},'View'),
+        el('button',{class:'btn d',on:{click:()=>{if(confirm('Delete "'+p.title+'"?')){DATA.projects.splice(i,1);render()}}}},'Delete'))));
+  return c}
 function vProjects(v){
-  DATA.projects.forEach((p,i)=>{
-    const card=el('div',{class:'card'});
-    const img=el('img',{class:'thumb',src:'../'+p.image,alt:''});
-    const file=el('input',{type:'file',accept:'image/*',style:'display:none'});
-    file.addEventListener('change',async()=>{if(!file.files[0])return;try{status('Uploading image...');p.image=await uploadImage(file.files[0]);img.src='../'+p.image;dirty();status('Image uploaded. Remember to save.','ok')}catch(e){status(e.message,'bad')}});
-    const chips=f('Tags, separated by commas',{c:(p.chips||[]).join(', ')},'c');$('input',chips).addEventListener('input',e=>{p.chips=e.target.value.split(',').map(x=>x.trim()).filter(Boolean);dirty()});
-    card.append(el('div',{class:'proj'},el('div',{},img,el('div',{class:'acts'},el('button',{class:'btn s',on:{click:()=>file.click()}},'Change image'),file)),
+  if(EDIT)return vProjectEdit(v);
+  v.append(el('div',{class:'phead'},el('h2',{},'Projects'),el('button',{class:'btn',on:{click:()=>{EDIT={i:-1,p:{title:'',tag:'',desc:'',chips:[],link:'',image:'',alt:''},isNew:true};render();scrollTo(0,0)}}},'Add project')),
+    el('div',{class:'pgrid'},...DATA.projects.map(projCard)),
+    DATA.projects.length?'':el('p',{class:'muted'},'No projects yet.'))}
+function vProjectEdit(v){
+  const {i,p,isNew}=EDIT;
+  const card=el('div',{class:'card'});
+  const img=el('img',{class:'thumb',src:p.image?('../'+p.image):'',alt:'',style:p.image?'':'visibility:hidden'});
+  const file=el('input',{type:'file',accept:'image/*',style:'display:none'});
+  file.addEventListener('change',async()=>{if(!file.files[0])return;try{status('Uploading image...');p.image=await uploadImage(file.files[0]);img.src='../'+p.image;img.style.visibility='visible';dirty();status('Image uploaded. Remember to save.','ok')}catch(e){status(e.message,'bad')}});
+  const chips=f('Tags, separated by commas',{c:(p.chips||[]).join(', ')},'c');$('input',chips).addEventListener('input',e=>{p.chips=e.target.value.split(',').map(x=>x.trim()).filter(Boolean);dirty()});
+  const back=()=>{EDIT=null;render()};
+  card.append(el('h2',{},isNew?'New project':'Edit project'),
+    el('div',{class:'proj'},el('div',{},img,el('div',{class:'acts'},el('button',{class:'btn s',on:{click:()=>file.click()}},p.image?'Change image':'Upload image'),file)),
       el('div',{},f('Title',p,'title'),f('Label above the title (example: Fintech · Mobile App)',p,'tag'),f('Short description',p,'desc'),chips,f('Project link (Behance, https://...)',p,'link'),f('Image description (for accessibility)',p,'alt'))));
-    card.append(el('div',{class:'acts'},el('button',{class:'btn s',on:{click:()=>{move(DATA.projects,i,-1);render()}}},'Move up'),el('button',{class:'btn s',on:{click:()=>{move(DATA.projects,i,1);render()}}},'Move down'),el('button',{class:'btn d',on:{click:()=>{if(confirm('Delete "'+p.title+'"?')){DATA.projects.splice(i,1);render()}}}},'Delete')));
-    v.append(card)});
-  v.append(el('button',{class:'btn',on:{click:()=>{DATA.projects.push({title:'New project',tag:'Category · Type',desc:'Short description.',chips:['Figma'],link:'https://www.behance.net/mostafagafaar',image:'img/p3.jpg',alt:'New project cover'});render();scrollTo(0,document.body.scrollHeight)}}},'Add project'),el('p',{class:'muted'},'New projects start with a placeholder image. Use "Change image" to upload the real cover (resized automatically). Use landscape images about 4:3.'))}
+  const acts=el('div',{class:'acts'});
+  if(isNew){acts.append(el('button',{class:'btn',on:{click:()=>{if(!p.title.trim()){alert('Enter a project name first.');return}if(!p.image){alert('Upload the project image first.');return}if(!okUrl(p.link)){alert('Enter the project link (starting with https://).');return}if(!p.alt)p.alt=p.title+' cover';DATA.projects.push(p);EDIT=null;render()}}},'Add to list'),el('button',{class:'btn s',on:{click:back}},'Cancel'))}
+  else{acts.append(el('button',{class:'btn',on:{click:back}},'Done'),el('button',{class:'btn s',on:{click:()=>{move(DATA.projects,i,-1);EDIT.i=Math.max(0,i-1);render()}}},'Move earlier'),el('button',{class:'btn s',on:{click:()=>{move(DATA.projects,i,1);EDIT.i=Math.min(DATA.projects.length-1,i+1);render()}}},'Move later'))}
+  card.append(acts);
+  if(isNew)card.append(el('p',{class:'muted'},'Nothing is added until you press "Add to list". Then press Save and publish at the top.'));
+  v.append(card)}
 
 function vProfile(v){const P=DATA.profile,T=DATA.texts;
   v.append(el('div',{class:'card'},el('h2',{},'Hero'),el('div',{class:'row'},f('First name',P,'firstName'),f('Last name',P,'lastName')),f('Job title',P,'role'),f('Short line under the logo',P,'logoRole'),f('Bio',P,'bio',{area:1}),f('Side text (new line = line break)',P,'tagline',{area:1}),f('Availability line',P,'availability')));
