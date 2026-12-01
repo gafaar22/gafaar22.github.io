@@ -574,6 +574,11 @@ h1{font-size:clamp(44px,5.2vw,78px);text-transform:uppercase;letter-spacing:-.01
 .hero-ready .h-photo{transform:none;opacity:1}
 .hero-ready .pop{animation-delay:calc(var(--d,1.2s) + 1.9s),calc(var(--d,1.2s) + 1.9s)}
 @media (prefers-reduced-motion:reduce){.bigword .lt2{opacity:1;transition:none}.hero-l .h-in,.hero-stats.h-in,.h-photo{transform:none;transition:none}}
+/* uniform section rhythm: 140px between sections */
+#work,#services,#contact,#thanks{padding-top:70px;padding-bottom:70px}
+#work{padding-top:124px;padding-bottom:50px}
+#thanks{padding-bottom:90px}
+@media (max-width:900px){#work,#services,#contact,#thanks{padding-top:40px;padding-bottom:40px}#work{padding-top:64px}#thanks{padding-bottom:56px}}
 </style>
 <script>document.addEventListener("DOMContentLoaded",function(){setTimeout(function(){document.body.classList.add("hero-ready");var p=document.getElementById("pre");if(p)p.style.display="none"},5000)})</script>
 </head>
