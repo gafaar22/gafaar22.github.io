@@ -809,7 +809,7 @@ form.addEventListener('submit',e=>{e.preventDefault();
   const b=$('#send'),st=$('#fstat');b.classList.add('load');b.disabled=true;st.className='fstat';st.textContent='';
   const name=$('#fn').value.trim(),email=$('#fe').value.trim(),msg=$('#fm').value.trim();
   const mailto='https://mail.google.com/mail/?view=cm&fs=1&to=mostafagaafar06@gmail.com&su='+encodeURIComponent('Portfolio message from '+name)+'&body='+encodeURIComponent(msg+'\n\n'+name+' ('+email+')');
-  /* Sends through FormSubmit (formsubmit.co) to Mostafa's inbox. Needs a one-time activation click in the first email it sends. */
+  /* Sends through Web3Forms (web3forms.com) to Mostafa's inbox. */
   const mailA='<a target="_blank" rel="noopener noreferrer" href="'+mailto+'">send it by email</a>';
   let settled=false;
   /* instant feedback: the request runs in the background; the status line is corrected if it fails or is slow */
@@ -818,9 +818,9 @@ form.addEventListener('submit',e=>{e.preventDefault();
   const vals=[$('#fn').value,$('#fe').value,$('#fm').value];form.reset();
   const slow=setTimeout(()=>{if(settled)return;st.className='fstat';st.innerHTML='Still sending, this is taking longer than usual. If you do not hear back, you can also '+mailA+'.'},20000);
   setTimeout(()=>{b.classList.remove('done');$('.tx',b).textContent='Send';b.disabled=false},3500);
-  fetch('https://formsubmit.co/ajax/mostafagaafar06@gmail.com',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json',Accept:'application/json'},
-    body:JSON.stringify({name,email,message:msg,_subject:'Portfolio message from '+name,_replyto:email,_template:'table',_captcha:'false'})})
-  .then(r=>r.json().then(j=>({ok:r.ok&&String(j.success)!=='false',j})))
+  fetch('https://api.web3forms.com/submit',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json',Accept:'application/json'},
+    body:JSON.stringify({access_key:'3e880250-4f64-4056-a917-87a92b138b38',name,email,message:msg,subject:'Portfolio message from '+name,from_name:'Portfolio website',replyto:email})})
+  .then(r=>r.json().then(j=>({ok:r.ok&&j.success===true,j})))
   .then(({ok})=>{if(!ok)throw 0;settled=true;clearTimeout(slow);
     st.className='fstat ok';st.textContent='Your message was sent. I will get back to you soon.'})
   .catch(()=>{settled=true;clearTimeout(slow);
