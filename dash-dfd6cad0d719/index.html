@@ -8,7 +8,7 @@
 *{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--t);font:15px/1.5 Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
 a{color:var(--ac2)}
-.wrap{max-width:860px;margin:0 auto;padding:20px 16px 120px}
+.wrap{max-width:1600px;margin:0 auto;padding:20px 32px 120px}@media(max-width:600px){.wrap{padding:20px 14px 120px}}#view .card input,#view .card textarea{max-width:960px}.stat.big{margin-bottom:16px;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:14px}.stat.big div{padding:18px;font-size:14px;color:var(--t2)}.stat.big b{font-size:38px;margin-top:6px;color:var(--t,#fff)}
 h1{font-size:22px;margin:0}h2{font-size:18px;margin:0 0 12px}h3{font-size:15px;margin:0 0 8px}
 .top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;flex-wrap:wrap}
 .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:18px}
@@ -99,13 +99,10 @@ function tabs(){const t=$('#tabs');t.replaceChildren(...TABS.map(([k,n])=>el('bu
 function render(){tabs();const v=$('#view');v.replaceChildren();({home:vHome,projects:vProjects,profile:vProfile,services:vServices,links:vLinks})[TAB](v);dirty()}
 
 function vHome(v){
-  v.append(el('div',{class:'card'},el('h2',{},'Visitors'),
-    CFG.statsUrl?el('p',{},'Open your private statistics: visits, where visitors came from (LinkedIn, Behance...), country, device, and which buttons were clicked (Behance, LinkedIn, WhatsApp, email, CV, projects).'):el('p',{class:'muted'},'Statistics are not connected yet.'),
-    CFG.statsUrl?el('div',{class:'acts'},el('a',{class:'btn',href:CFG.statsUrl,target:'_blank',rel:'noopener',style:'text-decoration:none'},'Open visitor statistics')):''));
   v.append(el('div',{class:'card',id:'qn'},el('h2',{},'Visitors'),el('p',{class:'muted'},'Loading numbers...')));loadStats();
   v.append(el('div',{class:'card'},el('h2',{},'Site content'),el('p',{class:'muted'},'Projects: '+DATA.projects.length+' · Skills: '+DATA.skills.length+' · Experience entries: '+DATA.experience.length),el('p',{class:'muted'},'Every save is a version in GitHub. To go back, open the history and restore an older version of data.json.'),el('a',{href:'https://github.com/'+CFG.owner+'/'+CFG.repo+'/commits/'+CFG.branch+'/data.json',target:'_blank',rel:'noopener'},'Open version history')))}
 function ago(t){const d=new Date(t);if(isNaN(d))return t||'';const m=Math.round((Date.now()-d)/6e4);if(m<1)return 'just now';if(m<60)return m+' min ago';if(m<1440)return Math.round(m/60)+' h ago';return d.toISOString().slice(0,16).replace('T',' ')}
-function refName(r){if(!r)return 'Direct / unknown';const x=r.toLowerCase();if(x.includes('whatsapp'))return 'WhatsApp';if(x.includes('linkedin'))return 'LinkedIn';if(x.includes('behance'))return 'Behance';if(x.includes('google'))return 'Google';if(x.includes('facebook')||x.includes('fb.'))return 'Facebook';if(x.includes('instagram'))return 'Instagram';return r.replace(/^https?:\/\//,'').replace(/\/$/,'')}
+function refName(r){if(!r)return 'Direct / unknown';const x=r.toLowerCase();if(x.includes('whatsapp'))return 'WhatsApp';if(x.includes('linkedin'))return 'LinkedIn';if(x.includes('behance'))return 'Behance';if(x.includes('google'))return 'Google';if(x.includes('bing'))return 'Bing';if(x.includes('facebook')||x.includes('fb.'))return 'Facebook';if(x.includes('instagram'))return 'Instagram';return r.replace(/^https?:\/\//,'').replace(/\/$/,'')}
 async function loadStats(){const box=$('#qn');if(!box)return;
   try{const r=await fetch('stats.json?'+Date.now());if(!r.ok)throw new Error(r.status===404?'The first update has not run yet. Try again in a few minutes.':('HTTP '+r.status));const S=await r.json();
     const lst=(t,a,f)=>el('div',{},el('h3',{},t),el('table',{},...((a||[]).slice(0,8).map(x=>el('tr',{},el('td',{},f?f(x):(x.name||'Unknown')),el('td',{style:'text-align:right'},String(x.count))))||[])));
@@ -116,9 +113,12 @@ async function loadStats(){const box=$('#qn');if(!box)return;
     const shown=vis.length;
     const tbl=el('table',{class:'vt',style:'width:100%'},el('tr',{},...['#','Time','Source','Country','Device','Browser','Page'].map(h=>el('th',{style:'text-align:left;padding:6px 8px;white-space:nowrap'},h))),
       ...(shown?vis.map((x,n)=>el('tr',{},...[String(shown-n),ago(x.t),refName(x.ref),x.country||'Unknown',x.system||'',x.browser||'',x.page||'/'].map(c=>el('td',{style:'padding:6px 8px;white-space:nowrap'},c)))):[el('tr',{},el('td',{class:'muted',colspan:'7'},'No visit details yet. New visits will appear here within about an hour.'))]));
+    const grp={LinkedIn:0,WhatsApp:0,Behance:0,Bing:0,Direct:0,Other:0};
+    (S.refs||[]).forEach(x=>{const n=refName(x.name);const k=n==='Direct / unknown'?'Direct':(n in grp?n:'Other');grp[k]+=x.count||0});
+    const boxes=[['Total visitors',S.unique??S.total??0],...Object.entries(grp)];
     const missing=Math.max(0,(S.total||0)-shown);
     box.replaceChildren(el('h2',{},'Visitors'),
-      el('div',{class:'stat'},el('div',{},'Total visitors',el('b',{},String(S.unique??S.total??0))),el('div',{},'Page views',el('b',{},String(S.total??0)))),
+      el('div',{class:'stat big'},...boxes.map(([n,c])=>el('div',{},n,el('b',{},String(c))))),
       el('h3',{},'Every visit (newest first)'),el('div',{style:'overflow-x:auto'},tbl),
       missing?el('p',{class:'muted'},missing+' earlier visit(s) are in the total but have no details (details are kept from 1 Dec 22:05 on).'):'',
       el('p',{class:'muted'},'Updated '+ago(S.updated)+' (refreshes about every hour). No IP addresses or personal data are stored.'),
