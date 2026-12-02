@@ -108,7 +108,12 @@ function refName(r){if(!r)return 'Direct / unknown';const x=r.toLowerCase();if(x
 
 const GCB='https://'+CFG.statsCode+'.goatcounter.com/api/v0/';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-async function gcf(p,k,opt={}){const r=await fetch(GCB+p,{...opt,headers:{Authorization:'Bearer '+k,'Content-Type':'application/json'}});if(!r.ok){const e=new Error('GoatCounter '+r.status);e.status=r.status;throw e}return r}
+let _last=0;
+async function gcf(p,k,opt={}){for(let a=0;a<5;a++){const w=_last+1300-Date.now();if(w>0)await sleep(w);_last=Date.now();let r;
+  try{r=await fetch(GCB+p,{...opt,headers:{Authorization:'Bearer '+k,'Content-Type':'application/json'}})}catch(e){await sleep(1500*(a+1));continue}
+  if(r.status===429&&p!=='export'){await sleep(2000*(a+1));continue}
+  if(!r.ok){const e=new Error('GoatCounter '+r.status);e.status=r.status;throw e}return r}
+  throw new Error('Could not reach GoatCounter (network or rate limit). Try again in a minute')}
 async function gcj(p,k,opt){const r=await gcf(p,k,opt);await sleep(300);return r.json()}
 function parseCSV(t){const rows=[];let row=[],f='',q=false;for(let i=0;i<t.length;i++){const c=t[i];if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}else if(c==='"')q=true;else if(c===','){row.push(f);f=''}else if(c==='\n'){row.push(f);rows.push(row);row=[];f=''}else if(c!=='\r')f+=c}if(f||row.length){row.push(f);rows.push(row)}return rows}
 async function gunzip(buf){try{const ds=new DecompressionStream('gzip');const s=new Blob([buf]).stream().pipeThrough(ds);return await new Response(s).text()}catch(e){return new TextDecoder().decode(buf)}}
@@ -126,15 +131,15 @@ async function exportRows(k,force){
   const save=()=>{localStorage.setItem('gcrows',JSON.stringify(c));return c};
   try{
     const ex=await gcj('export',k,{method:'POST',body:JSON.stringify({format:'csv'})});
-    c.rows=await readExport(k,ex.id);c.at=Date.now();return save()
+    c.ids=[ex.id].concat(c.ids||[]).slice(0,5);save();c.rows=await readExport(k,ex.id);c.at=Date.now();return save()
   }catch(e){
     if(e.status===401||e.status===403)throw e;
     if(e.status===429||e.status===400){
       // An export was already made in the last hour (maybe by an earlier attempt). Reuse finished exports.
       try{const seen=new Set(c.rows.map(rkey));let miss=0,found=0;
-        for(let id=1;id<200&&miss<6;id++){
-          try{const rows=await readExport(k,id);miss=0;found++;rows.forEach(r=>{const q=rkey(r);if(!seen.has(q)){seen.add(q);c.rows.push(r)}})}
-          catch(x){if(x.status===404||x.status===400)miss++;else if(x.status===429)break;else miss++}
+        for(const id of [...new Set([...(c.ids||[]),39835])]){
+          try{const rows=await readExport(k,id);found++;rows.forEach(r=>{const q=rkey(r);if(!seen.has(q)){seen.add(q);c.rows.push(r)}})}
+          catch(x){}
         }
         if(found){c.at=Date.now();c.note='';return save()}
       }catch(x){}
