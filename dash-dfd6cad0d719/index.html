@@ -105,9 +105,44 @@ function ago(t){const d=new Date(t);if(isNaN(d))return t||'';const m=Math.round(
 const EGR={ALX:'Alexandria',ASN:'Aswan',AST:'Asyut',BA:'Red Sea',BH:'Beheira',BNS:'Beni Suef',C:'Cairo',DK:'Dakahlia',DT:'Damietta',FYM:'Faiyum',GH:'Gharbia',GZ:'Giza',IS:'Ismailia',JS:'South Sinai',KB:'Qalyubia',KFS:'Kafr El Sheikh',KN:'Qena',LX:'Luxor',MN:'Minya',MNF:'Monufia',MT:'Matrouh',PTS:'Port Said',SHG:'Sohag',SHR:'Sharqia',SIN:'North Sinai',SUZ:'Suez',WAD:'New Valley'};
 function locName(c){if(!c)return 'Unknown';const [cc,rg]=String(c).split('-');let cn=c;try{cn=new Intl.DisplayNames(['en'],{type:'region'}).of(cc)||cc}catch(e){cn=cc}if(cc.length!==2)return c;if(!rg)return cn;const rn=cc==='EG'?(EGR[rg]||rg):rg;return rn+', '+cn}
 function refName(r){if(!r)return 'Direct / unknown';const x=r.toLowerCase();if(x.includes('whatsapp'))return 'WhatsApp';if(x.includes('linkedin'))return 'LinkedIn';if(x.includes('behance'))return 'Behance';if(x.includes('google'))return 'Google';if(x.includes('bing'))return 'Bing';if(x.includes('facebook')||x.includes('fb.'))return 'Facebook';if(x.includes('instagram'))return 'Instagram';return r.replace(/^https?:\/\//,'').replace(/\/$/,'')}
-async function refreshStats(){const r=await fetch('https://api.github.com/repos/'+CFG.owner+'/'+CFG.repo+'/actions/workflows/stats.yml/dispatches',{method:'POST',headers:{Authorization:'Bearer '+TOKEN,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'},body:JSON.stringify({ref:CFG.branch})});if(!r.ok)throw new Error(r.status)}
+
+const GCB='https://'+CFG.statsCode+'.goatcounter.com/api/v0/';
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function gcf(p,k,opt={}){const r=await fetch(GCB+p,{...opt,headers:{Authorization:'Bearer '+k,'Content-Type':'application/json'}});if(!r.ok){const e=new Error('GoatCounter '+r.status);e.status=r.status;throw e}return r}
+async function gcj(p,k,opt){const r=await gcf(p,k,opt);await sleep(300);return r.json()}
+function parseCSV(t){const rows=[];let row=[],f='',q=false;for(let i=0;i<t.length;i++){const c=t[i];if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}else if(c==='"')q=true;else if(c===','){row.push(f);f=''}else if(c==='\n'){row.push(f);rows.push(row);row=[];f=''}else if(c!=='\r')f+=c}if(f||row.length){row.push(f);rows.push(row)}return rows}
+async function gunzip(buf){try{const ds=new DecompressionStream('gzip');const s=new Blob([buf]).stream().pipeThrough(ds);return await new Response(s).text()}catch(e){return new TextDecoder().decode(buf)}}
+async function exportRows(k,force){
+  let c={};try{c=JSON.parse(localStorage.getItem('gcrows')||'{}')}catch(e){}c.rows=c.rows||[];c.cursor=c.cursor||0;c.at=c.at||0;
+  if(!force&&Date.now()-c.at<62*6e4)return c;
+  try{
+    const ex=await gcj('export',k,{method:'POST',body:JSON.stringify(c.cursor?{format:'csv',start_from_hit_id:c.cursor}:{format:'csv'})});
+    let info=ex;for(let i=0;i<40&&!info.finished_at;i++){await sleep(3000);info=await gcj('export/'+ex.id,k)}
+    if(!info.finished_at)throw new Error('export not ready yet');
+    const buf=await (await gcf('export/'+ex.id+'/download',k)).arrayBuffer();
+    const t=parseCSV(await gunzip(buf)).filter(r=>r.length&&!(r[0]||'').startsWith('#'));
+    if(t.length){const h=t[0].map(x=>String(x).toLowerCase().replace(/[^a-z]/g,''));const ix=n=>h.findIndex(x=>x.endsWith(n));
+      const I={path:ix('path'),event:ix('event'),ref:ix('referrer'),loc:ix('location'),br:ix('browser'),sys:ix('system'),bot:ix('bot'),date:ix('date')};
+      t.slice(1).forEach(r=>{const g=i=>i<0?'':(r[i]||'');if(!['','0','false'].includes(g(I.bot)))return;c.rows.push({t:g(I.date),page:g(I.path),event:['t','true','1','yes'].includes(g(I.event).toLowerCase()),ref:g(I.ref),country:g(I.loc),browser:g(I.br),system:g(I.sys)})})}
+    c.rows=c.rows.slice(-1000);c.cursor=info.last_hit_id||c.cursor;c.at=Date.now();c.note='';
+  }catch(e){if(e.status===401||e.status===403)throw e;c.note=e.message}
+  localStorage.setItem('gcrows',JSON.stringify(c));return c}
+async function buildStats(k,force){
+  const end=new Date(Date.now()+864e5).toISOString().slice(0,10),q='?start=2026-11-01&end='+end;
+  const tot=await gcj('stats/total'+q,k),refs=(await gcj('stats/toprefs'+q+'&limit=30',k)).stats;
+  const hits=(await gcj('stats/hits'+q+'&limit=100',k)).hits||[];
+  const clicks={};hits.forEach(h=>{const p=String(h.path||'');if(p.startsWith('click-')||p.startsWith('project-'))clicks[p]=h.count||0});
+  const c=await exportRows(k,force);
+  return {updated:new Date(c.at||Date.now()).toISOString(),total:tot.total||0,unique:tot.total_utc||tot.total||0,refs,clicks,rows:c.rows,note:c.note||''}}
+function keyCard(){const i=el('input',{type:'password',placeholder:'Paste the GoatCounter key here',autocomplete:'off'});
+  return el('div',{class:'card'},el('h3',{},'Connect visitor statistics (one time)'),
+    el('p',{class:'muted'},'1) Open GoatCounter, Settings, API, and add a new token. 2) Tick only "Read statistics" and "Export". 3) Paste the key below. It stays in this browser only and is never sent anywhere except to GoatCounter.'),
+    el('a',{href:'https://'+CFG.statsCode+'.goatcounter.com/user/api',target:'_blank',rel:'noopener'},'Open GoatCounter API settings'),i,
+    el('div',{class:'acts'},el('button',{class:'btn',on:{click:()=>{const v=i.value.trim();if(v.length<20){alert('That does not look like a key.');return}localStorage.setItem('gck2',v);loadStats()}}},'Save key'),
+    el('button',{class:'btn s',on:{click:()=>{localStorage.removeItem('gck2');localStorage.removeItem('gcrows');loadStats()}}},'Forget key')))}
 async function loadStats(){const box=$('#qn');if(!box)return;
-  try{const r=await fetch('stats.json?'+Date.now());if(!r.ok)throw new Error(r.status===404?'The first update has not run yet. Try again in a few minutes.':('HTTP '+r.status));const S=await r.json();if(!window.__autoRef&&S.updated&&Date.now()-new Date(S.updated)>75*6e4){window.__autoRef=1;refreshStats().catch(()=>{})}
+  try{const k=localStorage.getItem('gck2');if(!k){box.replaceChildren(keyCard());return}
+    box.replaceChildren(el('h2',{},'Visitors'),el('p',{class:'muted'},'Loading numbers...'));const S=await buildStats(k,false);
     const lst=(t,a,f)=>el('div',{},el('h3',{},t),el('table',{},...((a||[]).slice(0,8).map(x=>el('tr',{},el('td',{},f?f(x):(x.name||'Unknown')),el('td',{style:'text-align:right'},String(x.count))))||[])));
     const names={'click-behance':'Behance','click-linkedin':'LinkedIn','click-whatsapp':'WhatsApp','click-email':'Email','click-cv':'CV download'};
     const ck={};Object.entries(S.clicks||{}).forEach(([p,c])=>{const k=p.replace(/^click-/,'').replace(/^project-/,'project: ');const base=k.split('-')[0];const key=p.startsWith('click-')?('click-'+base):p;ck[key]=(ck[key]||0)+c});
@@ -124,10 +159,10 @@ async function loadStats(){const box=$('#qn');if(!box)return;
       el('div',{class:'stat big'},...boxes.map(([n,c])=>el('div',{},n,el('b',{},String(c))))),
       el('h3',{},'Every visit (newest first)'),el('div',{style:'overflow-x:auto'},tbl),
       missing?el('p',{class:'muted'},missing+' earlier visit(s) are in the total but have no details (details are kept from 1 Dec 22:05 on).'):'',
-      el('div',{class:'acts'},el('button',{class:'btn s',on:{click:async e=>{const b=e.target;b.disabled=true;b.textContent='Refreshing...';try{await refreshStats();b.textContent='Requested. Reload in about a minute.'}catch(x){b.textContent='Could not start (token needs Actions: read and write)';}}}},'Refresh now')),
-      el('p',{class:'muted'},'Updated '+ago(S.updated)+' (refreshes about every hour). Location is approximate (country, and region where available; it can be off, especially on mobile data). No IP addresses or personal data are stored.'),
+      el('div',{class:'acts'},el('button',{class:'btn s',on:{click:async e=>{const b=e.target;b.disabled=true;b.textContent='Refreshing...';try{await buildStats(localStorage.getItem('gck2'),true);loadStats()}catch(x){b.disabled=false;b.textContent='Refresh now';alert('Could not refresh: '+x.message)}}}},'Refresh now')),
+      el('p',{class:'muted'},'Updated '+ago(S.updated)+' (visit details refresh at most once an hour). Location is approximate (country, and region where available; it can be off, especially on mobile data). No IP addresses or personal data are stored.'),
       el('h3',{},'Button clicks'),el('table',{},...(clickRows.length?clickRows:[el('tr',{},el('td',{class:'muted'},'No clicks yet'))])));
-  }catch(e){box.replaceChildren(el('h2',{},'Visitors'),el('p',{class:'muted'},'Could not load numbers ('+e.message+').'))}}
+  }catch(e){box.replaceChildren(el('h2',{},'Visitors'),el('p',{class:'muted'},'Could not load numbers ('+e.message+').'+((e.status===401||e.status===403)?' The key was rejected. Paste a new one below.':'')),keyCard())}}
 
 let EDIT=null;
 function projCard(p,i){
