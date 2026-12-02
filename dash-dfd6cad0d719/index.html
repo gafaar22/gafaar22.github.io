@@ -184,9 +184,9 @@ function paintStats(box,S){
     const boxes=[['Total visitors',S.unique??S.total??0],...Object.entries(grp)];
     const missing=Math.max(0,(S.total||0)-shown);
     box.replaceChildren(el('h2',{},'Visitors'),
+      el('div',{class:'stat big'},...boxes.map(([n,c])=>el('div',{},n,el('b',{},S.pending?'…':String(c))))),
       el('h3',{},'Every visit (newest first)'),el('div',{style:'overflow-x:auto'},tbl),
       S.note?el('p',{class:'muted',style:'color:#ffb86b'},S.note):'',
-      el('div',{class:'stat big'},...boxes.map(([n,c])=>el('div',{},n,el('b',{},S.pending?'…':String(c))))),
       missing&&!S.pending?el('p',{class:'muted'},missing+' earlier visit(s) are in the total but have no details (details are kept from 1 Dec 22:05 on).'):'',
       el('div',{class:'acts'},el('button',{class:'btn s',on:{click:async e=>{const b=e.target;b.disabled=true;b.textContent='Refreshing...';try{await exportRows(localStorage.getItem('gck2'),true);loadStats()}catch(x){b.disabled=false;b.textContent='Refresh now';alert('Could not refresh: '+x.message)}}}},'Refresh now')),
       el('p',{class:'muted'},'Updated '+ago(S.updated)+' (visit details refresh at most once an hour). Location is approximate (country, and region where available; it can be off, especially on mobile data). No IP addresses or personal data are stored.'),
