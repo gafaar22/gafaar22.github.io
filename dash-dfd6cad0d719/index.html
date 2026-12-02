@@ -112,28 +112,42 @@ async function gcf(p,k,opt={}){const r=await fetch(GCB+p,{...opt,headers:{Author
 async function gcj(p,k,opt){const r=await gcf(p,k,opt);await sleep(300);return r.json()}
 function parseCSV(t){const rows=[];let row=[],f='',q=false;for(let i=0;i<t.length;i++){const c=t[i];if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}else if(c==='"')q=true;else if(c===','){row.push(f);f=''}else if(c==='\n'){row.push(f);rows.push(row);row=[];f=''}else if(c!=='\r')f+=c}if(f||row.length){row.push(f);rows.push(row)}return rows}
 async function gunzip(buf){try{const ds=new DecompressionStream('gzip');const s=new Blob([buf]).stream().pipeThrough(ds);return await new Response(s).text()}catch(e){return new TextDecoder().decode(buf)}}
+function csvToRows(txt){const t=parseCSV(txt).filter(r=>r.length&&!(r[0]||'').startsWith('#'));const out=[];if(!t.length)return out;
+  const h=t[0].map(x=>String(x).toLowerCase().replace(/[^a-z]/g,''));const ix=n=>h.findIndex(x=>x.endsWith(n));
+  const I={path:ix('path'),event:ix('event'),ref:ix('referrer'),loc:ix('location'),br:ix('browser'),sys:ix('system'),bot:ix('bot'),date:ix('date')};
+  t.slice(1).forEach(r=>{if(r.length<3)return;const g=i=>i<0?'':String(r[i]||'');if(!['','0','false','f'].includes(g(I.bot).toLowerCase()))return;out.push({t:g(I.date),page:g(I.path),event:['t','true','1','yes'].includes(g(I.event).toLowerCase()),ref:g(I.ref),country:g(I.loc),browser:g(I.br),system:g(I.sys)})});return out}
+async function readExport(k,id){let info=null;for(let i=0;i<40;i++){info=await gcj('export/'+id,k);if(info.finished_at)break;await sleep(3000)}
+  if(!info||!info.finished_at)throw new Error('export not ready yet');
+  const buf=await (await gcf('export/'+id+'/download',k)).arrayBuffer();return csvToRows(await gunzip(buf))}
+const rkey=r=>[r.t,r.page,r.browser,r.system,r.country,r.ref].join('|');
 async function exportRows(k,force){
-  let c={};try{c=JSON.parse(localStorage.getItem('gcrows')||'{}')}catch(e){}c.rows=c.rows||[];c.cursor=c.cursor||0;c.at=c.at||0;
-  if(!force&&Date.now()-c.at<62*6e4)return c;
+  let c={};try{c=JSON.parse(localStorage.getItem('gcrows')||'{}')}catch(e){}c.rows=c.rows||[];c.at=c.at||0;c.note='';
+  if(!force&&c.rows.length&&Date.now()-c.at<62*6e4)return c;
+  const save=()=>{localStorage.setItem('gcrows',JSON.stringify(c));return c};
   try{
-    const ex=await gcj('export',k,{method:'POST',body:JSON.stringify(c.cursor?{format:'csv',start_from_hit_id:c.cursor}:{format:'csv'})});
-    let info=ex;for(let i=0;i<40&&!info.finished_at;i++){await sleep(3000);info=await gcj('export/'+ex.id,k)}
-    if(!info.finished_at)throw new Error('export not ready yet');
-    const buf=await (await gcf('export/'+ex.id+'/download',k)).arrayBuffer();
-    const t=parseCSV(await gunzip(buf)).filter(r=>r.length&&!(r[0]||'').startsWith('#'));
-    if(t.length){const h=t[0].map(x=>String(x).toLowerCase().replace(/[^a-z]/g,''));const ix=n=>h.findIndex(x=>x.endsWith(n));
-      const I={path:ix('path'),event:ix('event'),ref:ix('referrer'),loc:ix('location'),br:ix('browser'),sys:ix('system'),bot:ix('bot'),date:ix('date')};
-      t.slice(1).forEach(r=>{const g=i=>i<0?'':(r[i]||'');if(!['','0','false'].includes(g(I.bot)))return;c.rows.push({t:g(I.date),page:g(I.path),event:['t','true','1','yes'].includes(g(I.event).toLowerCase()),ref:g(I.ref),country:g(I.loc),browser:g(I.br),system:g(I.sys)})})}
-    c.rows=c.rows.slice(-1000);c.cursor=info.last_hit_id||c.cursor;c.at=Date.now();c.note='';
-  }catch(e){if(e.status===401||e.status===403)throw e;c.note=e.message}
-  localStorage.setItem('gcrows',JSON.stringify(c));return c}
+    const ex=await gcj('export',k,{method:'POST',body:JSON.stringify({format:'csv'})});
+    c.rows=await readExport(k,ex.id);c.at=Date.now();return save()
+  }catch(e){
+    if(e.status===401||e.status===403)throw e;
+    if(e.status===429||e.status===400){
+      // An export was already made in the last hour (maybe by an earlier attempt). Reuse finished exports.
+      try{const seen=new Set(c.rows.map(rkey));let miss=0,found=0;
+        for(let id=1;id<200&&miss<6;id++){
+          try{const rows=await readExport(k,id);miss=0;found++;rows.forEach(r=>{const q=rkey(r);if(!seen.has(q)){seen.add(q);c.rows.push(r)}})}
+          catch(x){if(x.status===404||x.status===400)miss++;else if(x.status===429)break;else miss++}
+        }
+        if(found){c.at=Date.now();c.note='';return save()}
+      }catch(x){}
+      c.note='GoatCounter allows one visit export per hour. Try again later.';c.at=Date.now()-55*6e4;return save()
+    }
+    c.note='Visit details could not be loaded ('+e.message+').';return save()}}
 async function buildStats(k,force){
   const end=new Date(Date.now()+864e5).toISOString().slice(0,10),q='?start=2026-11-01&end='+end;
   const tot=await gcj('stats/total'+q,k),refs=(await gcj('stats/toprefs'+q+'&limit=30',k)).stats;
   const hits=(await gcj('stats/hits'+q+'&limit=100',k)).hits||[];
   const clicks={};hits.forEach(h=>{const p=String(h.path||'');if(p.startsWith('click-')||p.startsWith('project-'))clicks[p]=h.count||0});
   const c=await exportRows(k,force);
-  return {updated:new Date(c.at||Date.now()).toISOString(),total:tot.total||0,unique:tot.total_utc||tot.total||0,refs,clicks,rows:c.rows,note:c.note||''}}
+  c.rows.sort((x,y)=>String(x.t).localeCompare(String(y.t)));return {updated:new Date(c.at||Date.now()).toISOString(),total:tot.total||0,unique:tot.total_utc||tot.total||0,refs,clicks,rows:c.rows,note:c.note||''}}
 function keyCard(){const i=el('input',{type:'password',placeholder:'Paste the GoatCounter key here',autocomplete:'off'});
   return el('div',{class:'card'},el('h3',{},'Connect visitor statistics (one time)'),
     el('p',{class:'muted'},'1) Open GoatCounter, Settings, API, and add a new token. 2) Tick only "Read statistics" and "Export". 3) Paste the key below. It stays in this browser only and is never sent anywhere except to GoatCounter.'),
@@ -158,6 +172,7 @@ async function loadStats(){const box=$('#qn');if(!box)return;
     box.replaceChildren(el('h2',{},'Visitors'),
       el('div',{class:'stat big'},...boxes.map(([n,c])=>el('div',{},n,el('b',{},String(c))))),
       el('h3',{},'Every visit (newest first)'),el('div',{style:'overflow-x:auto'},tbl),
+      S.note?el('p',{class:'muted',style:'color:#ffb86b'},S.note):'',
       missing?el('p',{class:'muted'},missing+' earlier visit(s) are in the total but have no details (details are kept from 1 Dec 22:05 on).'):'',
       el('div',{class:'acts'},el('button',{class:'btn s',on:{click:async e=>{const b=e.target;b.disabled=true;b.textContent='Refreshing...';try{await buildStats(localStorage.getItem('gck2'),true);loadStats()}catch(x){b.disabled=false;b.textContent='Refresh now';alert('Could not refresh: '+x.message)}}}},'Refresh now')),
       el('p',{class:'muted'},'Updated '+ago(S.updated)+' (visit details refresh at most once an hour). Location is approximate (country, and region where available; it can be off, especially on mobile data). No IP addresses or personal data are stored.'),
