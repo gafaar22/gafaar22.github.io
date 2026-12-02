@@ -109,8 +109,8 @@ function refName(r){if(!r)return 'Direct / unknown';const x=r.toLowerCase();if(x
 const GCB='https://'+CFG.statsCode+'.goatcounter.com/api/v0/';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 let _last=0;
-async function gcf(p,k,opt={}){for(let a=0;a<5;a++){const w=_last+1300-Date.now();if(w>0)await sleep(w);_last=Date.now();let r;
-  try{r=await fetch(GCB+p,{...opt,headers:{Authorization:'Bearer '+k,'Content-Type':'application/json'}})}catch(e){await sleep(1500*(a+1));continue}
+async function gcf(p,k,opt={}){for(let a=0;a<5;a++){const w=_last+800-Date.now();if(w>0)await sleep(w);_last=Date.now();let r;
+  try{r=await fetch(GCB+p,{...opt,headers:{Authorization:'Bearer '+k,'Content-Type':'application/json'}})}catch(e){if(p==='export'&&opt.method==='POST'){const x=new Error('export request blocked by the browser or by GoatCounter limit');x.status=0;throw x}await sleep(1500*(a+1));continue}
   if(r.status===429&&p!=='export'){await sleep(2000*(a+1));continue}
   if(!r.ok){const e=new Error('GoatCounter '+r.status);e.status=r.status;throw e}return r}
   throw new Error('Could not reach GoatCounter (network or rate limit). Try again in a minute')}
@@ -130,38 +130,37 @@ async function exportRows(k,force){
   if(!force&&c.rows.length&&Date.now()-c.at<62*6e4)return c;
   const save=()=>{localStorage.setItem('gcrows',JSON.stringify(c));return c};
   try{
+    if(c.lastPost&&Date.now()-c.lastPost<62*6e4){const x=new Error('limit');x.status=429;throw x}
+    c.lastPost=Date.now();save();
     const ex=await gcj('export',k,{method:'POST',body:JSON.stringify({format:'csv'})});
     c.ids=[ex.id].concat(c.ids||[]).slice(0,5);save();c.rows=await readExport(k,ex.id);c.at=Date.now();return save()
   }catch(e){
     if(e.status===401||e.status===403)throw e;
-    if(e.status===429||e.status===400){
+    if(e.status===429||e.status===400||e.status===0){
       // An export was already made in the last hour (maybe by an earlier attempt). Reuse finished exports.
       try{const seen=new Set(c.rows.map(rkey));let miss=0,found=0;
         for(const id of [...new Set([...(c.ids||[]),39835])]){
           try{const rows=await readExport(k,id);found++;rows.forEach(r=>{const q=rkey(r);if(!seen.has(q)){seen.add(q);c.rows.push(r)}})}
           catch(x){}
         }
-        if(found){c.at=Date.now();c.note='';return save()}
+        if(found){c.at=Date.now();c.note='Newest visits may be missing: GoatCounter is blocking a fresh export right now. Showing visits from the last export.';return save()}
       }catch(x){}
-      c.note='GoatCounter allows one visit export per hour. Try again later.';c.at=Date.now()-55*6e4;return save()
+      c.note='A fresh export is blocked by GoatCounter limits in the browser. Showing visits up to the last export.';c.at=Date.now()-55*6e4;return save()
     }
     c.note='Visit details could not be loaded ('+e.message+').';return save()}}
-async function buildStats(k,force){
+async function summaryStats(k){
   const end=new Date(Date.now()+864e5).toISOString().slice(0,10),q='?start=2026-11-01&end='+end;
   const tot=await gcj('stats/total'+q,k),refs=(await gcj('stats/toprefs'+q+'&limit=30',k)).stats;
   const hits=(await gcj('stats/hits'+q+'&limit=100',k)).hits||[];
   const clicks={};hits.forEach(h=>{const p=String(h.path||'');if(p.startsWith('click-')||p.startsWith('project-'))clicks[p]=h.count||0});
-  const c=await exportRows(k,force);
-  c.rows.sort((x,y)=>String(x.t).localeCompare(String(y.t)));return {updated:new Date(c.at||Date.now()).toISOString(),total:tot.total||0,unique:tot.total_utc||tot.total||0,refs,clicks,rows:c.rows,note:c.note||''}}
+  return {total:tot.total||0,unique:tot.total_utc||tot.total||0,refs,clicks}}
 function keyCard(){const i=el('input',{type:'password',placeholder:'Paste the GoatCounter key here',autocomplete:'off'});
   return el('div',{class:'card'},el('h3',{},'Connect visitor statistics (one time)'),
     el('p',{class:'muted'},'1) Open GoatCounter, Settings, API, and add a new token. 2) Tick only "Read statistics" and "Export". 3) Paste the key below. It stays in this browser only and is never sent anywhere except to GoatCounter.'),
     el('a',{href:'https://'+CFG.statsCode+'.goatcounter.com/user/api',target:'_blank',rel:'noopener'},'Open GoatCounter API settings'),i,
     el('div',{class:'acts'},el('button',{class:'btn',on:{click:()=>{const v=i.value.trim();if(v.length<20){alert('That does not look like a key.');return}localStorage.setItem('gck2',v);loadStats()}}},'Save key'),
     el('button',{class:'btn s',on:{click:()=>{localStorage.removeItem('gck2');localStorage.removeItem('gcrows');loadStats()}}},'Forget key')))}
-async function loadStats(){const box=$('#qn');if(!box)return;
-  try{const k=localStorage.getItem('gck2');if(!k){box.replaceChildren(keyCard());return}
-    box.replaceChildren(el('h2',{},'Visitors'),el('p',{class:'muted'},'Loading numbers...'));const S=await buildStats(k,false);
+function paintStats(box,S){
     const lst=(t,a,f)=>el('div',{},el('h3',{},t),el('table',{},...((a||[]).slice(0,8).map(x=>el('tr',{},el('td',{},f?f(x):(x.name||'Unknown')),el('td',{style:'text-align:right'},String(x.count))))||[])));
     const names={'click-behance':'Behance','click-linkedin':'LinkedIn','click-whatsapp':'WhatsApp','click-email':'Email','click-cv':'CV download'};
     const ck={};Object.entries(S.clicks||{}).forEach(([p,c])=>{const k=p.replace(/^click-/,'').replace(/^project-/,'project: ');const base=k.split('-')[0];const key=p.startsWith('click-')?('click-'+base):p;ck[key]=(ck[key]||0)+c});
@@ -175,14 +174,25 @@ async function loadStats(){const box=$('#qn');if(!box)return;
     const boxes=[['Total visitors',S.unique??S.total??0],...Object.entries(grp)];
     const missing=Math.max(0,(S.total||0)-shown);
     box.replaceChildren(el('h2',{},'Visitors'),
-      el('div',{class:'stat big'},...boxes.map(([n,c])=>el('div',{},n,el('b',{},String(c))))),
       el('h3',{},'Every visit (newest first)'),el('div',{style:'overflow-x:auto'},tbl),
       S.note?el('p',{class:'muted',style:'color:#ffb86b'},S.note):'',
-      missing?el('p',{class:'muted'},missing+' earlier visit(s) are in the total but have no details (details are kept from 1 Dec 22:05 on).'):'',
-      el('div',{class:'acts'},el('button',{class:'btn s',on:{click:async e=>{const b=e.target;b.disabled=true;b.textContent='Refreshing...';try{await buildStats(localStorage.getItem('gck2'),true);loadStats()}catch(x){b.disabled=false;b.textContent='Refresh now';alert('Could not refresh: '+x.message)}}}},'Refresh now')),
+      el('div',{class:'stat big'},...boxes.map(([n,c])=>el('div',{},n,el('b',{},S.pending?'…':String(c))))),
+      missing&&!S.pending?el('p',{class:'muted'},missing+' earlier visit(s) are in the total but have no details (details are kept from 1 Dec 22:05 on).'):'',
+      el('div',{class:'acts'},el('button',{class:'btn s',on:{click:async e=>{const b=e.target;b.disabled=true;b.textContent='Refreshing...';try{await exportRows(localStorage.getItem('gck2'),true);loadStats()}catch(x){b.disabled=false;b.textContent='Refresh now';alert('Could not refresh: '+x.message)}}}},'Refresh now')),
       el('p',{class:'muted'},'Updated '+ago(S.updated)+' (visit details refresh at most once an hour). Location is approximate (country, and region where available; it can be off, especially on mobile data). No IP addresses or personal data are stored.'),
       el('h3',{},'Button clicks'),el('table',{},...(clickRows.length?clickRows:[el('tr',{},el('td',{class:'muted'},'No clicks yet'))])));
-  }catch(e){box.replaceChildren(el('h2',{},'Visitors'),el('p',{class:'muted'},'Could not load numbers ('+e.message+').'+((e.status===401||e.status===403)?' The key was rejected. Paste a new one below.':'')),keyCard())}}
+}
+async function loadStats(){const box=$('#qn');if(!box)return;
+  const k=localStorage.getItem('gck2');if(!k){box.replaceChildren(keyCard());return}
+  const J=n=>{try{return JSON.parse(localStorage.getItem(n)||'null')}catch(e){return null}};
+  const sm=J('gcsum'),cr=J('gcrows')||{};let S={total:0,unique:0,refs:[],clicks:{},updated:new Date(cr.at||Date.now()).toISOString(),...(sm||{}),rows:cr.rows||[],note:cr.note||'',pending:!sm};
+  const live=()=>document.body.contains(box);
+  if(sm||S.rows.length)paintStats(box,S);else box.replaceChildren(el('h2',{},'Visitors'),el('p',{class:'muted'},'Loading numbers (first time only)...'));
+  try{const c=await exportRows(k,false);if(!live())return;c.rows.sort((x,y)=>String(x.t).localeCompare(String(y.t)));S={...S,rows:c.rows,note:c.note||'',updated:new Date(c.at||Date.now()).toISOString()};paintStats(box,S)}
+  catch(e){if(!live())return;if(e.status===401||e.status===403){box.replaceChildren(el('h2',{},'Visitors'),el('p',{class:'muted'},'The key was rejected. Paste a new one below.'),keyCard())}}
+  try{const f=await summaryStats(k);if(!live())return;S={...S,...f,pending:false};localStorage.setItem('gcsum',JSON.stringify(f));paintStats(box,S)}
+  catch(e){if(!live())return;if(e.status===401||e.status===403){box.replaceChildren(el('h2',{},'Visitors'),el('p',{class:'muted'},'The key was rejected. Paste a new one below.'),keyCard());return}
+    if(!sm){box.replaceChildren(el('h2',{},'Visitors'),el('p',{class:'muted'},'Could not load numbers ('+e.message+').'),keyCard());return}S.note='Could not refresh the numbers ('+e.message+'). Showing the last saved ones.'}}
 
 let EDIT=null;
 function projCard(p,i){
