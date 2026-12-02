@@ -125,11 +125,21 @@ async function readExport(k,id){let info=null;for(let i=0;i<40;i++){info=await g
   if(!info||!info.finished_at)throw new Error('export not ready yet');
   const buf=await (await gcf('export/'+id+'/download',k)).arrayBuffer();return csvToRows(await gunzip(buf))}
 const rkey=r=>[r.t,r.page,r.browser,r.system,r.country,r.ref].join('|');
+const WORKER='https://gafaar-visits.mostafagafaar0.workers.dev/';
+async function viaWorker(){let pw=localStorage.getItem('gwp');
+  if(!pw){if(sessionStorage.getItem('gwskip'))return null;pw=prompt('Visits password (asked once on this device):');if(!pw){sessionStorage.setItem('gwskip','1');return null}pw=pw.trim()}
+  const r=await fetch(WORKER,{headers:{'x-pass':pw}});
+  if(r.status===401){localStorage.removeItem('gwp');alert('Wrong visits password.');return null}
+  if(!r.ok)throw new Error('worker '+r.status);
+  localStorage.setItem('gwp',pw);const rows=csvToRows(await r.text());
+  const at=Number(r.headers.get('x-at'))||Date.now();const stale=r.headers.get('x-stale');
+  return{rows,at,note:stale?(r.headers.get('x-note')||'Showing the last saved export.'):''}}
 async function exportRows(k,force){
   let c={};try{c=JSON.parse(localStorage.getItem('gcrows')||'{}')}catch(e){}c.rows=c.rows||[];c.at=c.at||0;c.note='';
   if(!force&&c.rows.length&&Date.now()-c.at<62*6e4)return c;
   const save=()=>{localStorage.setItem('gcrows',JSON.stringify(c));return c};
   try{
+    try{const w=await viaWorker();if(w&&w.rows.length){c.rows=w.rows;c.at=w.at;c.note=w.note;return save()}}catch(e){}
     if(c.lastPost&&Date.now()-c.lastPost<62*6e4){const x=new Error('limit');x.status=429;throw x}
     c.lastPost=Date.now();save();
     const ex=await gcj('export',k,{method:'POST',body:JSON.stringify({format:'csv'})});
