@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer">
+<meta http-equiv="Cache-Control" content="no-cache"><meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer">
 <title>Dashboard</title>
 <style>
 :root{--bg:#0B0B0F;--card:#14141B;--line:#242432;--t:#F2F2F7;--t2:#9A9AAE;--ac:#7C5CFF;--ac2:#4F8BFF;--bad:#FF6B6B;--ok:#43D17A}
@@ -117,6 +117,7 @@ async function gcf(p,k,opt={}){for(let a=0;a<5;a++){const w=_last+800-Date.now()
 async function gcj(p,k,opt){const r=await gcf(p,k,opt);await sleep(300);return r.json()}
 function parseCSV(t){const rows=[];let row=[],f='',q=false;for(let i=0;i<t.length;i++){const c=t[i];if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}else if(c==='"')q=true;else if(c===','){row.push(f);f=''}else if(c==='\n'){row.push(f);rows.push(row);row=[];f=''}else if(c!=='\r')f+=c}if(f||row.length){row.push(f);rows.push(row)}return rows}
 async function gunzip(buf){try{const ds=new DecompressionStream('gzip');const s=new Blob([buf]).stream().pipeThrough(ds);return await new Response(s).text()}catch(e){return new TextDecoder().decode(buf)}}
+const VER='v9';(async()=>{try{const t=await (await fetch(location.pathname+'?c='+Date.now(),{cache:'no-store'})).text();const m=/const VER='([^']+)'/.exec(t);if(m&&m[1]!==VER&&!sessionStorage.getItem('rl'+m[1])){sessionStorage.setItem('rl'+m[1],'1');location.replace(location.pathname+'?v='+m[1])}}catch(e){}})();
 function csvToRows(txt){const t=parseCSV(txt).filter(r=>r.length&&!(r[0]||'').startsWith('#'));const out=[];if(!t.length)return out;
   const h=t[0].map(x=>String(x).toLowerCase().replace(/[^a-z]/g,''));const ix=n=>h.findIndex(x=>x.endsWith(n));
   const I={path:ix('path'),event:ix('event'),ref:ix('referrer'),loc:ix('location'),br:ix('browser'),sys:ix('system'),bot:ix('bot'),date:ix('date')};
@@ -126,17 +127,16 @@ async function readExport(k,id){let info=null;for(let i=0;i<40;i++){info=await g
   const buf=await (await gcf('export/'+id+'/download',k)).arrayBuffer();return csvToRows(await gunzip(buf))}
 const rkey=r=>[r.t,r.page,r.browser,r.system,r.country,r.ref].join('|');
 const WORKER='https://gafaar-visits.mostafagafaar0.workers.dev/';
-async function viaWorker(){let pw=localStorage.getItem('gwp');
-  if(!pw){if(sessionStorage.getItem('gwskip'))return null;pw=prompt('Visits password (asked once on this device):');if(!pw){sessionStorage.setItem('gwskip','1');return null}pw=pw.trim()}
+async function viaWorker(){const pw=localStorage.getItem('gwp');if(!pw)return null;
   const r=await fetch(WORKER,{headers:{'x-pass':pw}});
-  if(r.status===401){localStorage.removeItem('gwp');alert('Wrong visits password.');return null}
+  if(r.status===401){localStorage.removeItem('gwp');window.__pwerr='Wrong visits password. Try again.';return null}
   if(!r.ok)throw new Error('worker '+r.status);
-  localStorage.setItem('gwp',pw);const rows=csvToRows(await r.text());
+  window.__pwerr='';const rows=csvToRows(await r.text());
   const at=Number(r.headers.get('x-at'))||Date.now();const stale=r.headers.get('x-stale');
   return{rows,at,note:stale?(r.headers.get('x-note')||'Showing the last saved export.'):''}}
 async function exportRows(k,force){
   let c={};try{c=JSON.parse(localStorage.getItem('gcrows')||'{}')}catch(e){}c.rows=c.rows||[];c.at=c.at||0;c.note='';
-  if(!force&&c.rows.length&&Date.now()-c.at<(localStorage.getItem('gwp')?15e3:(sessionStorage.getItem('gwskip')?62*6e4:0)))return c;
+  if(!force&&c.rows.length&&Date.now()-c.at<(localStorage.getItem('gwp')?15e3:62*6e4))return c;
   const save=()=>{localStorage.setItem('gcrows',JSON.stringify(c));return c};
   try{
     try{const w=await viaWorker();if(w&&w.rows.length){c.rows=w.rows;c.at=w.at;c.note=w.note;return save()}}catch(e){}
@@ -181,11 +181,13 @@ function paintStats(box,S){
       ...(shown?vis.slice(off,off+PER).map((x,i)=>{const n=off+i;return el('tr',{},...[String(shown-n),ago(x.t),refName(x.ref),locName(x.country),x.system||'',x.browser||'',x.page||'/'].map(c=>el('td',{style:'padding:6px 8px;white-space:nowrap'},c)))}):[el('tr',{},el('td',{class:'muted',colspan:'7'},'No visit details yet. New visits will appear here within about an hour.'))]));
     const nums=[];for(let i=1;i<=pages;i++){if(pages<=7||i===1||i===pages||Math.abs(i-window.__vp)<=1)nums.push(i);else if(nums[nums.length-1]!=='…')nums.push('…')}
     const pager=pages>1?el('div',{style:'display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap;margin-top:8px'},...nums.map(i=>i==='…'?el('span',{class:'muted',style:'padding:6px 4px'},'…'):el('button',{class:'btn s',style:'min-width:36px;padding:6px 10px'+(i===window.__vp?';outline:2px solid #7C5CFF':''),on:{click:()=>{window.__vp=i;paintStats(box,S)}}},String(i)))):'';
+    const pwi=el('input',{type:'password',placeholder:'Visits password',autocomplete:'off',style:'max-width:320px'});
+    const pwCard=localStorage.getItem('gwp')?'':el('div',{class:'card',style:'margin-bottom:16px'},el('h3',{},'See all visits (one time on this device)'),el('p',{class:'muted'},'Enter your visits password to load every visit live. It stays in this browser only.'),window.__pwerr?el('p',{style:'color:#ffb86b'},window.__pwerr):'',pwi,el('div',{class:'acts'},el('button',{class:'btn',on:{click:async e=>{const v=pwi.value.trim();if(!v)return;e.target.disabled=true;e.target.textContent='Loading...';localStorage.setItem('gwp',v);try{await exportRows(localStorage.getItem('gck2'),true)}catch(x){}loadStats()}}},'Load visits')));
     const grp={LinkedIn:0,WhatsApp:0,Behance:0,Bing:0,Direct:0,Other:0};
     (S.refs||[]).forEach(x=>{const n=refName(x.name);const k=n==='Direct / unknown'?'Direct':(n in grp?n:'Other');grp[k]+=x.count||0});
     const boxes=[['Total visitors',S.unique??S.total??0],...Object.entries(grp)];
     const missing=Math.max(0,(S.total||0)-shown);
-    box.replaceChildren(el('h2',{},'Visitors'),
+    box.replaceChildren(el('h2',{},'Visitors'),pwCard,
       el('div',{class:'stat big'},...boxes.map(([n,c])=>el('div',{},n,el('b',{},S.pending?'…':String(c))))),
       el('h3',{},'Every visit (newest first)'),el('div',{style:'overflow-x:auto'},tbl),pager,
       S.note?el('p',{class:'muted',style:'color:#ffb86b'},S.note):'',
