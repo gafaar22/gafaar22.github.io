@@ -136,7 +136,7 @@ async function viaWorker(){let pw=localStorage.getItem('gwp');
   return{rows,at,note:stale?(r.headers.get('x-note')||'Showing the last saved export.'):''}}
 async function exportRows(k,force){
   let c={};try{c=JSON.parse(localStorage.getItem('gcrows')||'{}')}catch(e){}c.rows=c.rows||[];c.at=c.at||0;c.note='';
-  if(!force&&c.rows.length&&Date.now()-c.at<62*6e4)return c;
+  if(!force&&c.rows.length&&Date.now()-c.at<(localStorage.getItem('gwp')?15e3:62*6e4))return c;
   const save=()=>{localStorage.setItem('gcrows',JSON.stringify(c));return c};
   try{
     try{const w=await viaWorker();if(w&&w.rows.length){c.rows=w.rows;c.at=w.at;c.note=w.note;return save()}}catch(e){}
