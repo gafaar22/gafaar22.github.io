@@ -147,14 +147,6 @@ async function exportRows(k,force){
   }catch(e){
     if(e.status===401||e.status===403)throw e;
     if(e.status===429||e.status===400||e.status===0){
-      // An export was already made in the last hour (maybe by an earlier attempt). Reuse finished exports.
-      try{const seen=new Set(c.rows.map(rkey));let miss=0,found=0;
-        for(const id of [...new Set([...(c.ids||[]),39835])]){
-          try{const rows=await readExport(k,id);found++;rows.forEach(r=>{const q=rkey(r);if(!seen.has(q)){seen.add(q);c.rows.push(r)}})}
-          catch(x){}
-        }
-        if(found){c.at=Date.now();c.note='Newest visits may be missing: GoatCounter is blocking a fresh export right now. Showing visits from the last export.';return save()}
-      }catch(x){}
       c.note='A fresh export is blocked by GoatCounter limits in the browser. Showing visits up to the last export.';c.at=Date.now()-55*6e4;return save()
     }
     c.note='Visit details could not be loaded ('+e.message+').';return save()}}
@@ -175,21 +167,23 @@ function paintStats(box,S){
     const names={'click-behance':'Behance','click-linkedin':'LinkedIn','click-whatsapp':'WhatsApp','click-email':'Email','click-cv':'CV download'};
     const ck={};Object.entries(S.clicks||{}).forEach(([p,c])=>{const k=p.replace(/^click-/,'').replace(/^project-/,'project: ');const base=k.split('-')[0];const key=p.startsWith('click-')?('click-'+base):p;ck[key]=(ck[key]||0)+c});
     const clickRows=Object.entries(ck).sort((a,b)=>b[1]-a[1]).map(([p,c])=>el('tr',{},el('td',{},names[p]||p.replace(/^click-/,'').replace(/^project-/,'project: ')),el('td',{style:'text-align:right'},String(c))));
+    const clicksTotal=Object.values(ck).reduce((a,b)=>a+b,0),totalHits=(S.unique??S.total??0),pageVisits=Math.max(0,totalHits-clicksTotal);
     const vis=(S.rows||[]).filter(x=>!x.event).reverse();
     const shown=vis.length;const PER=9,pages=Math.max(1,Math.ceil(shown/PER));window.__vp=Math.min(Math.max(1,window.__vp||1),pages);const off=(window.__vp-1)*PER;
     const tbl=el('table',{class:'vt',style:'width:100%'},el('tr',{},...['#','Time','Source','Location (approx.)','Device','Browser','Page'].map(h=>el('th',{style:'text-align:left;padding:6px 8px;white-space:nowrap'},h))),
-      ...(shown?vis.slice(off,off+PER).map((x,i)=>{const n=off+i;return el('tr',{},...[String(shown-n),ago(x.t),refName(x.ref),locName(x.country),x.system||'',x.browser||'',x.page||'/'].map(c=>el('td',{style:'padding:6px 8px;white-space:nowrap'},c)))}):[el('tr',{},el('td',{class:'muted',colspan:'7'},'No visit details yet. New visits will appear here within about an hour.'))]));
+      ...(shown?vis.slice(off,off+PER).map((x,i)=>{const n=off+i;return el('tr',{},...[String(n+1),ago(x.t),refName(x.ref),locName(x.country),x.system||'',x.browser||'',x.page||'/'].map(c=>el('td',{style:'padding:6px 8px;white-space:nowrap'},c)))}):[el('tr',{},el('td',{class:'muted',colspan:'7'},'No visit details yet. New visits will appear here within about an hour.'))]));
     const nums=[];for(let i=1;i<=pages;i++){if(pages<=7||i===1||i===pages||Math.abs(i-window.__vp)<=1)nums.push(i);else if(nums[nums.length-1]!=='…')nums.push('…')}
     const pager=pages>1?el('div',{style:'display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap;margin-top:8px'},...nums.map(i=>i==='…'?el('span',{class:'muted',style:'padding:6px 4px'},'…'):el('button',{class:'btn s',style:'min-width:36px;padding:6px 10px'+(i===window.__vp?';outline:2px solid #7C5CFF':''),on:{click:()=>{window.__vp=i;paintStats(box,S)}}},String(i)))):'';
     const pwi=el('input',{type:'password',placeholder:'Visits password',autocomplete:'off',style:'max-width:320px'});
     const pwCard=localStorage.getItem('gwp')?'':el('div',{class:'card',style:'margin-bottom:16px'},el('h3',{},'See all visits (one time on this device)'),el('p',{class:'muted'},'Enter your visits password to load every visit live. It stays in this browser only.'),window.__pwerr?el('p',{style:'color:#ffb86b'},window.__pwerr):'',pwi,el('div',{class:'acts'},el('button',{class:'btn',on:{click:async e=>{const v=pwi.value.trim();if(!v)return;e.target.disabled=true;e.target.textContent='Loading...';localStorage.setItem('gwp',v);try{await exportRows(localStorage.getItem('gck2'),true)}catch(x){}loadStats()}}},'Load visits')));
     const grp={LinkedIn:0,WhatsApp:0,Behance:0,Bing:0,Direct:0,Other:0};
     (S.refs||[]).forEach(x=>{const n=refName(x.name);const k=n==='Direct / unknown'?'Direct':(n in grp?n:'Other');grp[k]+=x.count||0});
-    const boxes=[['Total visitors',S.unique??S.total??0],...Object.entries(grp)];
-    const missing=Math.max(0,(S.total||0)-shown);
+    const boxes=[['Total hits',totalHits],['Page visits',pageVisits],['Button clicks',clicksTotal],...Object.entries(grp)];
+    const missing=Math.max(0,pageVisits-shown);
     box.replaceChildren(el('h2',{},'Visitors'),pwCard,
       el('div',{class:'stat big'},...boxes.map(([n,c])=>el('div',{},n,el('b',{},S.pending?'…':String(c))))),
-      el('h3',{},'Every visit (newest first)'),el('div',{style:'overflow-x:auto'},tbl),pager,
+      el('p',{class:'muted'},'Total hits is everything GoatCounter counted in this period, and it includes button clicks. Page visits is total hits minus clicks. The list below counts every page load, so it can be higher than page visits.'),
+      el('h3',{},'Every page load (newest first) — '+shown+' page loads'),el('div',{style:'overflow-x:auto'},tbl),pager,
       S.note?el('p',{class:'muted',style:'color:#ffb86b'},S.note):'',
       missing&&!S.pending?el('p',{class:'muted'},missing+' earlier visit(s) are in the total but have no details (details are kept from 1 Dec 22:05 on).'):'',
       el('div',{class:'acts'},el('button',{class:'btn s',on:{click:async e=>{const b=e.target;b.disabled=true;b.textContent='Refreshing...';try{await exportRows(localStorage.getItem('gck2'),true);loadStats()}catch(x){b.disabled=false;b.textContent='Refresh now';alert('Could not refresh: '+x.message)}}}},'Refresh now')),
