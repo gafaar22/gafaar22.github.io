@@ -36,18 +36,20 @@ input:focus{outline:2px solid var(--ac)}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
 .chip{background:#0E0E14;border:1px solid var(--line);color:var(--t2);border-radius:999px;padding:6px 12px;font-size:12.5px}
 .warn{color:var(--warn)}
+.embed .top{display:none}.embed .wrap{max-width:none;padding:0 0 40px}
 </style></head><body>
 <div class="wrap">
-  <div class="top"><h1>Click map</h1><a class="btn s" href="./">Dashboard</a></div>
+  <div class="top"><h1>Click map</h1></div>
   <p class="muted">Which parts of the site visitors click most. Counted by GoatCounter click events on the live site. Private page.</p>
   <div id="view"></div>
 </div>
 <script>
 (()=>{
+if(new URLSearchParams(location.search).get('embed')==='1')document.body.classList.add('embed');
 const WORKER='https://gafaar-visits.mostafagafaar0.workers.dev/';
 const VIEW=document.getElementById('view');
 const el=(tag,attrs,...kids)=>{const n=document.createElement(tag);
-  Object.entries(attrs||{}).forEach(([k,v])=>{if(k==='class')n.className=v;else if(k==='style')n.style.cssText=v;else if(k.slice(0,2)==='on')n.addEventListener(k.slice(2),v);else n.setAttribute(k,v)});
+  Object.entries(attrs||{}).forEach(([k,v])=>{if(k==='class')n.className=v;else if(k==='style')n.style.cssText=v;else if(k==='on')Object.entries(v).forEach(([e,f])=>n.addEventListener(e,f));else n.setAttribute(k,v)});
   kids.flat().forEach(k=>{if(k==null||k===false)return;n.append(k.nodeType?k:document.createTextNode(String(k)))});
   return n};
 
@@ -68,7 +70,7 @@ function label(p){
 }
 const short=p=>p.startsWith('project-')?p.slice(8):p==='click-cv'?'CV':(p.replace(/^click-/,'').split('-')[0]);
 
-let ROWS=null,AT=0,RANGE=30,TRACKED=null;
+let ROWS=null,AT=0,RANGE=30,TRACKED=null,PAINT_ID=0;
 
 async function tracked(){
   if(TRACKED)return TRACKED;
@@ -111,6 +113,7 @@ async function load(){
 }
 
 async function paint(){
+  const paintId=++PAINT_ID,keepY=window.scrollY;
   const cut=RANGE?Date.now()-RANGE*864e5:0;
   const rows=ROWS.filter(r=>{if(!cut)return true;const d=new Date(r.t);return !isNaN(d)&&d.getTime()>=cut});
   const ev=rows.filter(r=>r.event);
@@ -123,7 +126,7 @@ async function paint(){
   const per100=views?(total/views*100):0;
 
   const tabs=el('div',{class:'tabs'},...[['7 days',7],['30 days',30],['90 days',90],['All',0]].map(([n,v])=>
-    el('button',{class:'tab'+(RANGE===v?' on':''),on:{click:()=>{RANGE=v;paint()}}},n)));
+    el('button',{class:'tab'+(RANGE===v?' on':''),'aria-pressed':RANGE===v,on:{click:()=>{RANGE=v;paint()}}},n)));
 
   const tiles=el('div',{class:'stat'},
     el('div',{},'Clicks',el('b',{},String(total))),
@@ -144,16 +147,18 @@ async function paint(){
   try{trk=await tracked()}catch(e){}
   const never=trk.filter(p=>!counts[p]);
 
-  const out=[tabs,tiles,el('h2',{},list.length?'Ranking by clicks':'No clicks recorded in this range yet')];
+  const out=[tabs,tiles,el('h2',{},list.length?'Ranking by clicks':'Click activity')];
   if(list.length){out.push(el('div',{class:'rows'},...rowEls))}
-  else{out.push(el('p',{class:'muted'},'Click events are recorded the moment someone clicks, so a new one shows up here after the next export (usually within the hour).'))}
+  else{out.push(el('p',{class:'muted'},'مفيش نقرات في الفترة دي'))}
   if(never.length)out.push(el('h3',{},'Tracked, but no clicks yet'),el('div',{class:'chips'},...never.map(p=>el('span',{class:'chip'},label(p)))));
   out.push(el('p',{class:'muted',style:'margin-top:18px'},
     (span?'Data in this range: '+span+'. ':'')+
     (total&&total<50?'Only '+total+' clicks so far, so one click moves the percentages a lot. Treat the order as a hint until there are a few hundred clicks. ':'')+
     'Ad blockers hide roughly a third of visits, so real numbers are a bit higher. Page views count once per visit session, the same way GoatCounter counts them. Clicks on links that open a new tab are still counted.'));
   out.push(el('div',{class:'acts'},el('button',{class:'btn s',on:{click:load}},'Refresh')));
-  VIEW.replaceChildren(...out);
+  if(paintId!==PAINT_ID)return;
+  VIEW.replaceChildren(...out);window.scrollTo(0,keepY);
+  const active=VIEW.querySelector('.tab.on');if(active)active.focus({preventScroll:true});
 }
 
 load();
