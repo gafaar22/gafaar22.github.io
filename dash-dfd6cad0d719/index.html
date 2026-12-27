@@ -34,6 +34,7 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--ac);outline-offs
 .stat div{background:#0E0E14;border:1px solid var(--line);border-radius:12px;padding:12px}.stat b{display:block;font-size:22px}
 table{width:100%;border-collapse:collapse}td,th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left;font-size:14px}th{color:var(--t2);font-weight:500}
 .hide{display:none!important}
+#click-map .click-rank{background:#0E0E14;border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px}.click-rhead{display:flex;justify-content:space-between;align-items:baseline;gap:10px}.click-rname{font-weight:600;font-size:14px;word-break:break-word}.click-rnum{font-size:20px;font-weight:700;white-space:nowrap}.click-bar{height:8px;background:#1D1D28;border-radius:99px;overflow:hidden;margin:8px 0 6px}.click-bar i{display:block;height:100%;background:linear-gradient(90deg,var(--ac),var(--ac2));border-radius:99px}.click-rmeta{color:var(--t2);font-size:12.5px;display:flex;gap:12px;flex-wrap:wrap}.click-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.click-chip{background:#0E0E14;border:1px solid var(--line);color:var(--t2);border-radius:999px;padding:6px 12px;font-size:12.5px}
 .gate{max-width:440px;margin:12vh auto 0}
 </style></head><body>
 <div class="wrap">
@@ -55,9 +56,10 @@ table{width:100%;border-collapse:collapse}td,th{padding:6px 4px;border-bottom:1p
 </div>
 
 <div id="app" class="hide">
-  <div class="top"><h1>Dashboard</h1><div class="acts" style="margin:0"><a class="btn s" href="clicks.html" style="text-decoration:none">Click map</a><a class="btn s" id="live" target="_blank" rel="noopener" style="text-decoration:none">Open site</a><button class="btn s" id="lock">Lock</button></div></div>
+  <div class="top"><h1>Dashboard</h1><div class="acts" style="margin:0"><a class="btn s" id="live" target="_blank" rel="noopener" style="text-decoration:none">Open site</a><button class="btn s" id="lock">Lock</button></div></div>
   <div class="tabs" id="tabs"></div>
   <div id="view"></div>
+  <div id="click-map" class="hide"></div>
   <div class="bar"><span id="status" class="msg muted">Loaded.</span><button class="btn s" id="reload">Discard changes</button><button class="btn" id="save">Save and publish</button></div>
 </div>
 </div>
@@ -67,7 +69,7 @@ const CFG={owner:'gafaar22',repo:'gafaar22.github.io',branch:'main',site:'https:
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 const API='https://api.github.com/repos/'+CFG.owner+'/'+CFG.repo+'/contents/';
 const ICONS=['pen','layout','play','grid','search','image','sparkle','figma','vector'];
-let TOKEN='',DATA=null,SHA='',DIRTY=false,TAB='home',ORIG='';
+let TOKEN='',DATA=null,SHA='',DIRTY=false,TAB='home',ORIG='',CLICK_ROWS=null,CLICK_TRACKED=null,CLICK_RANGE=30,CLICK_DRAW_ID=0,CLICK_LOAD=null;
 const el=(t,a={},...k)=>{const n=document.createElement(t);for(const[x,y]of Object.entries(a)){if(x==='class')n.className=y;else if(x==='on')for(const[e,f]of Object.entries(y))n.addEventListener(e,f);else if(y!==false&&y!=null)n.setAttribute(x,y)}k.flat().forEach(c=>n.append(c.nodeType?c:document.createTextNode(c)));return n};
 const status=(t,c='')=>{const s=$('#status');s.textContent=t;s.className='msg '+c};
 const dirty=()=>{DIRTY=JSON.stringify(DATA)!==ORIG;status(DIRTY?'Unsaved changes.':'Everything is saved.',DIRTY?'bad':'ok')};
@@ -94,9 +96,50 @@ async function uploadImage(file){const data=await resize(file);const name='img/p
 const move=(a,i,d)=>{const j=i+d;if(j<0||j>=a.length)return;[a[i],a[j]]=[a[j],a[i]]};
 
 /* ---------- views ---------- */
-const TABS=[['home','Home'],['projects','Projects'],['profile','Profile & texts'],['services','Services, skills, experience'],['links','Contact links']];
+const TABS=[['home','Home'],['projects','Projects'],['profile','Profile & texts'],['services','Services, skills, experience'],['links','Contact links'],['clicks','Click map']];
 function tabs(){const t=$('#tabs');t.replaceChildren(...TABS.map(([k,n])=>el('button',{class:'tab'+(TAB===k?' on':''),on:{click:()=>{TAB=k;EDIT=null;render()}}},n)))}
-function render(){tabs();const v=$('#view');v.replaceChildren();({home:vHome,projects:vProjects,profile:vProfile,services:vServices,links:vLinks})[TAB](v);dirty()}
+function render(){tabs();const v=$('#view'),m=$('#click-map');if(TAB==='clicks'){v.classList.add('hide');m.classList.remove('hide');vClicks(m)}else{m.classList.add('hide');v.classList.remove('hide');v.replaceChildren();({home:vHome,projects:vProjects,profile:vProfile,services:vServices,links:vLinks})[TAB](v)}dirty()}
+
+function clickMapGate(panel,msg){
+  const i=el('input',{type:'password',placeholder:'Visits password',autocomplete:'off'});
+  const b=el('button',{class:'btn',on:{click:()=>{const pw=i.value.trim();if(!pw)return;localStorage.setItem('gwp',pw);i.value='';b.disabled=true;b.textContent='Loading...';vClicks(panel)}}},'Open click map');
+  i.addEventListener('keydown',e=>{if(e.key==='Enter')b.click()});
+  panel.replaceChildren(el('div',{class:'card'},el('h2',{},'Private click map'),el('p',{class:'muted'},'The same visits password is used for the private click data.'),msg?el('p',{class:'msg bad'},msg):'',i,el('div',{class:'acts'},b)));
+}
+async function clickMapTracked(){
+  if(CLICK_TRACKED)return CLICK_TRACKED;
+  const out=new Set();
+  try{const html=await(await fetch('/?t='+Date.now(),{cache:'no-store'})).text();const doc=new DOMParser().parseFromString(html,'text/html');doc.querySelectorAll('a[data-l]').forEach(a=>{const s=a.closest('nav,footer,section');out.add('click-'+a.dataset.l+'-'+(s?(s.id||s.tagName.toLowerCase()):'page'))});if(doc.querySelector('a[download]'))out.add('click-cv')}catch(e){}
+  try{const d=await(await fetch('/data.json?t='+Date.now(),{cache:'no-store'})).json();(d.projects||[]).forEach(p=>out.add('project-'+p.title))}catch(e){}
+  CLICK_TRACKED=[...out];return CLICK_TRACKED;
+}
+function clickMapLabel(p){if(p.startsWith('project-'))return 'Project card: '+p.slice(8);if(p==='click-cv')return 'CV download';const names={behance:'Behance',linkedin:'LinkedIn',whatsapp:'WhatsApp',email:'Email'},sections={home:'hero',work:'Work section',services:'Services section',contact:'Contact section',thanks:'thank-you section',nav:'top nav',footer:'footer',page:'page'};const m=/^click-([a-z]+)-(.+)$/.exec(p);return m?(names[m[1]]||m[1])+' - '+(sections[m[2]]||m[2]):p}
+function drawClickMap(panel){
+  const drawId=++CLICK_DRAW_ID,keepY=window.scrollY,cut=CLICK_RANGE?Date.now()-CLICK_RANGE*864e5:0;
+  const rows=(CLICK_ROWS||[]).filter(r=>{if(!cut)return true;const d=new Date(r.t);return !isNaN(d)&&d.getTime()>=cut}),events=rows.filter(r=>r.event),views=new Set(rows.filter(r=>!r.event).map(r=>(r.ses||'')+'|'+r.page)).size,counts={};
+  events.forEach(r=>{const p=(r.page||'').trim();if(p)counts[p]=(counts[p]||0)+1});
+  const total=events.length,list=Object.entries(counts).sort((a,b)=>b[1]-a[1]),max=list.length?list[0][1]:1,dates=rows.map(r=>new Date(r.t)).filter(d=>!isNaN(d)).sort((a,b)=>a-b),span=dates.length?dates[0].toLocaleDateString('en-GB',{day:'numeric',month:'short'})+' - '+dates[dates.length-1].toLocaleDateString('en-GB',{day:'numeric',month:'short'})+' '+dates[dates.length-1].getFullYear():'',per100=views?(total/views*100):0;
+  const rangeTabs=el('div',{class:'tabs'},...[['7 days',7],['30 days',30],['90 days',90],['All',0]].map(([n,val])=>el('button',{class:'tab'+(CLICK_RANGE===val?' on':''),'aria-pressed':CLICK_RANGE===val,on:{click:()=>{CLICK_RANGE=val;drawClickMap(panel)}}},n)));
+  const metrics=el('div',{class:'stat'},el('div',{},'Clicks',el('b',{},String(total))),el('div',{},'Elements clicked',el('b',{},String(list.length))),el('div',{},'Page views',el('b',{},String(views))),el('div',{},'Clicks per 100 views',el('b',{},per100?per100.toFixed(1):'0')));
+  const rank=list.map(([p,c])=>{const pct=total?c/total*100:0,pv=views?c/views*100:0;return el('div',{class:'click-rank'},el('div',{class:'click-rhead'},el('span',{class:'click-rname'},clickMapLabel(p)),el('span',{class:'click-rnum'},String(c))),el('div',{class:'click-bar'},el('i',{style:'width:'+Math.max(4,Math.round(c/max*100))+'%'})),el('div',{class:'click-rmeta'},el('span',{},pct.toFixed(pct<10?1:0)+'% of all clicks'),el('span',{},pv?pv.toFixed(1)+' per 100 page views':'no page views in range')))});
+  const out=[el('p',{class:'muted'},'Which parts of the site visitors click most. Counted by GoatCounter click events on the live site.'),rangeTabs,metrics,el('h2',{},list.length?'Ranking by clicks':'Click activity')];
+  if(list.length)out.push(...rank);else out.push(el('p',{class:'muted'},'مفيش نقرات في الفترة دي'));
+  const tracked=CLICK_TRACKED||[],never=tracked.filter(p=>!counts[p]);
+  if(never.length)out.push(el('h3',{},'Tracked, but no clicks yet'),el('div',{class:'click-chips'},...never.map(p=>el('span',{class:'click-chip'},clickMapLabel(p)))));
+  out.push(el('p',{class:'muted',style:'margin-top:18px'},(span?'Data in this range: '+span+'. ':'')+(total&&total<50?'Only '+total+' clicks so far, so one click moves the percentages a lot. Treat the order as a hint until there are a few hundred clicks. ':'')+'Ad blockers hide roughly a third of visits, so real numbers are a bit higher. Page views count once per visit session, the same way GoatCounter counts them. Clicks on links that open a new tab are still counted.'));
+  out.push(el('div',{class:'acts'},el('button',{class:'btn s',on:{click:()=>{CLICK_ROWS=null;vClicks(panel)}}},'Refresh')));
+  if(drawId!==CLICK_DRAW_ID||TAB!=='clicks')return;
+  panel.replaceChildren(...out);window.scrollTo(0,keepY);
+  const active=panel.querySelector('.tab.on');if(active)active.focus({preventScroll:true});
+}
+async function vClicks(panel){
+  if(CLICK_ROWS){drawClickMap(panel);return}
+  if(CLICK_LOAD)return;
+  const pw=localStorage.getItem('gwp');if(!pw){clickMapGate(panel,window.__pwerr||'');return}
+  panel.replaceChildren(el('div',{class:'card'},el('p',{class:'muted'},'Loading clicks...')));
+  CLICK_LOAD=(async()=>{try{const r=await fetch(WORKER,{headers:{'x-pass':pw},cache:'no-store'});if(r.status===401){localStorage.removeItem('gwp');window.__pwerr='That password was not accepted. Try again.';if(TAB==='clicks')clickMapGate(panel,window.__pwerr);return}if(!r.ok)throw new Error('service answered '+r.status);CLICK_ROWS=csvToRows(await r.text());window.__pwerr='';CLICK_TRACKED=await clickMapTracked();if(TAB==='clicks')drawClickMap(panel)}catch(e){if(TAB==='clicks')panel.replaceChildren(el('div',{class:'card'},el('h2',{},'Could not load the clicks'),el('p',{class:'muted'},'The statistics service did not answer ('+e.message+'). Nothing is lost, try again.'),el('div',{class:'acts'},el('button',{class:'btn s',on:{click:()=>vClicks(panel)}},'Try again'))))}finally{CLICK_LOAD=null}})();
+  await CLICK_LOAD;
+}
 
 function vHome(v){
   v.append(el('div',{class:'card',id:'qn'},el('h2',{},'Visitors'),el('p',{class:'muted'},'Loading numbers...')));loadStats();
@@ -120,8 +163,8 @@ async function gunzip(buf){try{const ds=new DecompressionStream('gzip');const s=
 const VER='v9';(async()=>{try{const t=await (await fetch(location.pathname+'?c='+Date.now(),{cache:'no-store'})).text();const m=/const VER='([^']+)'/.exec(t);if(m&&m[1]!==VER&&!sessionStorage.getItem('rl'+m[1])){sessionStorage.setItem('rl'+m[1],'1');location.replace(location.pathname+'?v='+m[1])}}catch(e){}})();
 function csvToRows(txt){const t=parseCSV(txt).filter(r=>r.length&&!(r[0]||'').startsWith('#'));const out=[];if(!t.length)return out;
   const h=t[0].map(x=>String(x).toLowerCase().replace(/[^a-z]/g,''));const ix=n=>h.findIndex(x=>x.endsWith(n));
-  const I={path:ix('path'),event:ix('event'),ref:ix('referrer'),loc:ix('location'),br:ix('browser'),sys:ix('system'),bot:ix('bot'),date:ix('date')};
-  t.slice(1).forEach(r=>{if(r.length<3)return;const g=i=>i<0?'':String(r[i]||'');if(!['','0','false','f'].includes(g(I.bot).toLowerCase()))return;out.push({t:g(I.date),page:g(I.path),event:['t','true','1','yes'].includes(g(I.event).toLowerCase()),ref:g(I.ref),country:g(I.loc),browser:g(I.br),system:g(I.sys)})});return out}
+  const I={path:ix('path'),event:ix('event'),ref:ix('referrer'),loc:ix('location'),br:ix('browser'),sys:ix('system'),bot:ix('bot'),date:ix('date'),ses:ix('session')};
+  t.slice(1).forEach(r=>{if(r.length<3)return;const g=i=>i<0?'':String(r[i]||'');if(!['','0','false','f'].includes(g(I.bot).toLowerCase()))return;out.push({t:g(I.date),page:g(I.path),event:['t','true','1','yes'].includes(g(I.event).toLowerCase()),ref:g(I.ref),country:g(I.loc),browser:g(I.br),system:g(I.sys),ses:g(I.ses)})});return out}
 async function readExport(k,id){let info=null;for(let i=0;i<40;i++){info=await gcj('export/'+id,k);if(info.finished_at)break;await sleep(3000)}
   if(!info||!info.finished_at)throw new Error('export not ready yet');
   const buf=await (await gcf('export/'+id+'/download',k)).arrayBuffer();return csvToRows(await gunzip(buf))}
