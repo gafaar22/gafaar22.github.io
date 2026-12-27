@@ -177,7 +177,7 @@ function paintStats(box,S){
     const pager=pages>1?el('div',{style:'display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap;margin-top:8px'},...nums.map(i=>i==='…'?el('span',{class:'muted',style:'padding:6px 4px'},'…'):el('button',{class:'btn s',style:'min-width:36px;padding:6px 10px'+(i===window.__vp?';outline:2px solid #7C5CFF':''),on:{click:()=>{window.__vp=i;paintStats(box,S)}}},String(i)))):'';
     const pwi=el('input',{type:'password',placeholder:'Visits password',autocomplete:'off',style:'max-width:320px'});
     const pwCard=localStorage.getItem('gwp')?'':el('div',{class:'card',style:'margin-bottom:16px'},el('h3',{},'See all visits (one time on this device)'),el('p',{class:'muted'},'Enter your visits password to load every visit live. It stays in this browser only.'),window.__pwerr?el('p',{style:'color:#ffb86b'},window.__pwerr):'',pwi,el('div',{class:'acts'},el('button',{class:'btn',on:{click:async e=>{const v=pwi.value.trim();if(!v)return;e.target.disabled=true;e.target.textContent='Loading...';localStorage.setItem('gwp',v);try{await exportRows(localStorage.getItem('gck2'),true)}catch(x){}loadStats()}}},'Load visits')));
-    const grp={LinkedIn:0,WhatsApp:0,Behance:0,Bing:0,Direct:0,Other:0};
+    const grp={LinkedIn:0,WhatsApp:0,Bing:0,Direct:0,Other:0};
     (S.refs||[]).forEach(x=>{const n=refName(x.name);const k=n==='Direct / unknown'?'Direct':(n in grp?n:'Other');grp[k]+=x.count||0});
     const boxes=[['Total hits',totalHits],['Page visits',pageVisits],['Button clicks',clicksTotal],...Object.entries(grp)];
     const missing=Math.max(0,pageVisits-shown);

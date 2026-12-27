@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer">
+<title>Click map</title>
+<style>
+:root{--bg:#0B0B0F;--card:#14141B;--line:#242432;--t:#F2F2F7;--t2:#9A9AAE;--ac:#7C5CFF;--ac2:#4F8BFF;--warn:#FFB86B}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--t);font:15px/1.5 Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+a{color:var(--ac2)}
+.wrap{max-width:860px;margin:0 auto;padding:20px 16px 80px}
+h1{font-size:22px;margin:0}h2{font-size:17px;margin:0 0 12px}h3{font-size:15px;margin:20px 0 8px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px;flex-wrap:wrap}
+.muted{color:var(--t2);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
+.btn{background:linear-gradient(100deg,var(--ac),var(--ac2));color:#fff;border:0;border-radius:999px;padding:10px 18px;font:inherit;font-weight:600;cursor:pointer;text-decoration:none;display:inline-block}
+.btn.s{background:#1D1D28;border:1px solid var(--line);color:var(--t);font-weight:500}
+.btn[disabled]{opacity:.5;cursor:default}
+input{width:100%;max-width:320px;background:#0E0E14;border:1px solid var(--line);color:var(--t);border-radius:10px;padding:10px 12px;font:inherit}
+input:focus{outline:2px solid var(--ac)}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.stat{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:14px}
+.stat div{background:#0E0E14;border:1px solid var(--line);border-radius:12px;padding:12px;color:var(--t2);font-size:13px}
+.stat b{display:block;font-size:26px;color:var(--t);margin-top:4px}
+.rows{display:flex;flex-direction:column;gap:10px}
+.row{background:#0E0E14;border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.rhead{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.rname{font-weight:600;font-size:14px;word-break:break-word}
+.rnum{font-size:20px;font-weight:700;white-space:nowrap}
+.bar{height:8px;background:#1D1D28;border-radius:99px;overflow:hidden;margin:8px 0 6px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--ac),var(--ac2));border-radius:99px}
+.rmeta{color:var(--t2);font-size:12.5px;display:flex;gap:12px;flex-wrap:wrap}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px}
+.tab{background:var(--card);border:1px solid var(--line);color:var(--t2);padding:8px 14px;border-radius:999px;cursor:pointer;font:inherit}
+.tab.on{color:#fff;border-color:var(--ac);background:linear-gradient(100deg,rgba(124,92,255,.35),rgba(79,139,255,.25))}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.chip{background:#0E0E14;border:1px solid var(--line);color:var(--t2);border-radius:999px;padding:6px 12px;font-size:12.5px}
+.warn{color:var(--warn)}
+</style></head><body>
+<div class="wrap">
+  <div class="top"><h1>Click map</h1><a class="btn s" href="./">Dashboard</a></div>
+  <p class="muted">Which parts of the site visitors click most. Counted by GoatCounter click events on the live site. Private page.</p>
+  <div id="view"></div>
+</div>
+<script>
+(()=>{
+const WORKER='https://gafaar-visits.mostafagafaar0.workers.dev/';
+const VIEW=document.getElementById('view');
+const el=(tag,attrs,...kids)=>{const n=document.createElement(tag);
+  Object.entries(attrs||{}).forEach(([k,v])=>{if(k==='class')n.className=v;else if(k==='style')n.style.cssText=v;else if(k.slice(0,2)==='on')n.addEventListener(k.slice(2),v);else n.setAttribute(k,v)});
+  kids.flat().forEach(k=>{if(k==null||k===false)return;n.append(k.nodeType?k:document.createTextNode(String(k)))});
+  return n};
+
+function parseCSV(t){const rows=[];let row=[],f='',q=false;for(let i=0;i<t.length;i++){const c=t[i];if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}else if(c==='"')q=true;else if(c===','){row.push(f);f=''}else if(c==='\n'){row.push(f);rows.push(row);row=[];f=''}else if(c!=='\r')f+=c}if(f||row.length){row.push(f);rows.push(row)}return rows}
+function csvToRows(txt){const t=parseCSV(txt).filter(r=>r.length&&!(r[0]||'').startsWith('#'));const out=[];if(!t.length)return out;
+  const h=t[0].map(x=>String(x).toLowerCase().replace(/[^a-z]/g,''));const ix=n=>h.findIndex(x=>x.endsWith(n));
+  const I={path:ix('path'),event:ix('event'),ref:ix('referrer'),loc:ix('location'),br:ix('browser'),sys:ix('system'),bot:ix('bot'),date:ix('date')};
+  t.slice(1).forEach(r=>{if(r.length<3)return;const g=i=>i<0?'':String(r[i]||'');if(!['','0','false','f'].includes(g(I.bot).toLowerCase()))return;out.push({t:g(I.date),page:g(I.path),event:['t','true','1','yes'].includes(g(I.event).toLowerCase()),ref:g(I.ref),country:g(I.loc),browser:g(I.br),system:g(I.sys)})});return out}
+
+const LINKN={behance:'Behance',linkedin:'LinkedIn',whatsapp:'WhatsApp',email:'Email'};
+const SECN={home:'hero',work:'Work section',services:'Services section',contact:'Contact section',thanks:'thank-you section',nav:'top nav',footer:'footer',page:'page'};
+function label(p){
+  if(p.startsWith('project-'))return 'Project card: '+p.slice(8);
+  if(p==='click-cv')return 'CV download';
+  const m=/^click-([a-z]+)-(.+)$/.exec(p);
+  if(m)return (LINKN[m[1]]||m[1])+' - '+(SECN[m[2]]||m[2]);
+  return p;
+}
+const short=p=>p.startsWith('project-')?p.slice(8):p==='click-cv'?'CV':(p.replace(/^click-/,'').split('-')[0]);
+
+let ROWS=null,AT=0,RANGE=30,TRACKED=null;
+
+async function tracked(){
+  if(TRACKED)return TRACKED;
+  const out=new Set();
+  try{
+    const html=await (await fetch('/?t='+Date.now(),{cache:'no-store'})).text();
+    const doc=new DOMParser().parseFromString(html,'text/html');
+    doc.querySelectorAll('a[data-l]').forEach(a=>{const s=a.closest('nav,footer,section');out.add('click-'+a.dataset.l+'-'+(s?(s.id||s.tagName.toLowerCase()):'page'))});
+    if(doc.querySelector('a[download]'))out.add('click-cv');
+  }catch(e){}
+  try{const d=await (await fetch('/data.json?t='+Date.now(),{cache:'no-store'})).json();(d.projects||[]).forEach(p=>out.add('project-'+p.title))}catch(e){}
+  TRACKED=[...out];return TRACKED;
+}
+
+function gate(msg){
+  const i=el('input',{type:'password',placeholder:'Visits password',autocomplete:'off'});
+  const b=el('button',{class:'btn',on:{click:()=>{const v=i.value.trim();if(!v)return;b.disabled=true;b.textContent='Loading...';localStorage.setItem('gwp',v);load()}}},'Open click map');
+  i.addEventListener('keydown',e=>{if(e.key==='Enter')b.click()});
+  VIEW.replaceChildren(el('div',{class:'card'},el('h2',{},'Private'),
+    el('p',{class:'muted'},'Same visits password as the dashboard. It stays in this browser only.'),
+    msg?el('p',{class:'warn'},msg):'',i,el('div',{class:'acts'},b)));
+}
+
+async function load(){
+  const pw=localStorage.getItem('gwp');
+  if(!pw){gate('');return}
+  VIEW.replaceChildren(el('p',{class:'muted'},'Loading clicks...'));
+  try{
+    const r=await fetch(WORKER,{headers:{'x-pass':pw},cache:'no-store'});
+    if(r.status===401){localStorage.removeItem('gwp');gate('That password was not accepted. Try again.');return}
+    if(!r.ok)throw new Error('service answered '+r.status);
+    ROWS=csvToRows(await r.text());
+    AT=Number(r.headers.get('x-at'))||Date.now();
+    paint();
+  }catch(e){
+    VIEW.replaceChildren(el('div',{class:'card'},el('h2',{},'Could not load the clicks'),
+      el('p',{class:'muted'},'The statistics service did not answer ('+e.message+'). Nothing is lost, try again.'),
+      el('div',{class:'acts'},el('button',{class:'btn s',on:{click:load}},'Try again'))));
+  }
+}
+
+async function paint(){
+  const cut=RANGE?Date.now()-RANGE*864e5:0;
+  const rows=ROWS.filter(r=>{if(!cut)return true;const d=new Date(r.t);return !isNaN(d)&&d.getTime()>=cut});
+  const ev=rows.filter(r=>r.event),views=rows.filter(r=>!r.event).length;
+  const counts={};ev.forEach(r=>{const p=(r.page||'').trim();if(p)counts[p]=(counts[p]||0)+1});
+  const total=ev.length,list=Object.entries(counts).sort((a,b)=>b[1]-a[1]),max=list.length?list[0][1]:1;
+  const dates=rows.map(r=>new Date(r.t)).filter(d=>!isNaN(d)).sort((a,b)=>a-b);
+  const span=dates.length?dates[0].toLocaleDateString('en-GB',{day:'numeric',month:'short'})+' - '+dates[dates.length-1].toLocaleDateString('en-GB',{day:'numeric',month:'short'})+' '+dates[dates.length-1].getFullYear():'';
+  const per100=views?(total/views*100):0;
+
+  const tabs=el('div',{class:'tabs'},...[['7 days',7],['30 days',30],['90 days',90],['All',0]].map(([n,v])=>
+    el('button',{class:'tab'+(RANGE===v?' on':''),on:{click:()=>{RANGE=v;paint()}}},n)));
+
+  const tiles=el('div',{class:'stat'},
+    el('div',{},'Clicks',el('b',{},String(total))),
+    el('div',{},'Elements clicked',el('b',{},String(list.length))),
+    el('div',{},'Page views',el('b',{},String(views))),
+    el('div',{},'Clicks per 100 views',el('b',{},per100?per100.toFixed(1):'0')));
+
+  const rowEls=list.map(([p,c])=>{
+    const pct=total?(c/total*100):0;
+    const pv=views?(c/views*100):0;
+    return el('div',{class:'row'},
+      el('div',{class:'rhead'},el('span',{class:'rname'},label(p)),el('span',{class:'rnum'},String(c))),
+      el('div',{class:'bar'},el('i',{style:'width:'+Math.max(4,Math.round(c/max*100))+'%'})),
+      el('div',{class:'rmeta'},el('span',{},pct.toFixed(pct<10?1:0)+'% of all clicks'),el('span',{},pv?pv.toFixed(1)+' per 100 page views':'no page views in range')));
+  });
+
+  let trk=[];
+  try{trk=await tracked()}catch(e){}
+  const never=trk.filter(p=>!counts[p]);
+
+  const out=[tabs,tiles,el('h2',{},list.length?'Ranking by clicks':'No clicks recorded in this range yet')];
+  if(list.length){out.push(el('div',{class:'rows'},...rowEls))}
+  else{out.push(el('p',{class:'muted'},'Click events are recorded the moment someone clicks, so a new one shows up here after the next export (usually within the hour).'))}
+  if(never.length)out.push(el('h3',{},'Tracked, but no clicks yet'),el('div',{class:'chips'},...never.map(p=>el('span',{class:'chip'},label(p)))));
+  out.push(el('p',{class:'muted',style:'margin-top:18px'},
+    (span?'Data in this range: '+span+'. ':'')+
+    (total&&total<50?'Only '+total+' clicks so far, so one click moves the percentages a lot. Treat the order as a hint until there are a few hundred clicks. ':'')+
+    'Ad blockers hide roughly a third of visits, so real numbers are a bit higher. Clicks on links that open a new tab are still counted.'));
+  out.push(el('div',{class:'acts'},el('button',{class:'btn s',on:{click:load}},'Refresh')));
+  VIEW.replaceChildren(...out);
+}
+
+load();
+})();
+</script>
+</body></html>
