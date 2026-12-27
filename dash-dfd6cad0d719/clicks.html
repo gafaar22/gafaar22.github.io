@@ -54,8 +54,8 @@ const el=(tag,attrs,...kids)=>{const n=document.createElement(tag);
 function parseCSV(t){const rows=[];let row=[],f='',q=false;for(let i=0;i<t.length;i++){const c=t[i];if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}else if(c==='"')q=true;else if(c===','){row.push(f);f=''}else if(c==='\n'){row.push(f);rows.push(row);row=[];f=''}else if(c!=='\r')f+=c}if(f||row.length){row.push(f);rows.push(row)}return rows}
 function csvToRows(txt){const t=parseCSV(txt).filter(r=>r.length&&!(r[0]||'').startsWith('#'));const out=[];if(!t.length)return out;
   const h=t[0].map(x=>String(x).toLowerCase().replace(/[^a-z]/g,''));const ix=n=>h.findIndex(x=>x.endsWith(n));
-  const I={path:ix('path'),event:ix('event'),ref:ix('referrer'),loc:ix('location'),br:ix('browser'),sys:ix('system'),bot:ix('bot'),date:ix('date')};
-  t.slice(1).forEach(r=>{if(r.length<3)return;const g=i=>i<0?'':String(r[i]||'');if(!['','0','false','f'].includes(g(I.bot).toLowerCase()))return;out.push({t:g(I.date),page:g(I.path),event:['t','true','1','yes'].includes(g(I.event).toLowerCase()),ref:g(I.ref),country:g(I.loc),browser:g(I.br),system:g(I.sys)})});return out}
+  const I={path:ix('path'),event:ix('event'),ref:ix('referrer'),loc:ix('location'),br:ix('browser'),sys:ix('system'),bot:ix('bot'),date:ix('date'),ses:ix('session')};
+  t.slice(1).forEach(r=>{if(r.length<3)return;const g=i=>i<0?'':String(r[i]||'');if(!['','0','false','f'].includes(g(I.bot).toLowerCase()))return;out.push({t:g(I.date),page:g(I.path),event:['t','true','1','yes'].includes(g(I.event).toLowerCase()),ref:g(I.ref),country:g(I.loc),browser:g(I.br),system:g(I.sys),ses:g(I.ses)})});return out}
 
 const LINKN={behance:'Behance',linkedin:'LinkedIn',whatsapp:'WhatsApp',email:'Email'};
 const SECN={home:'hero',work:'Work section',services:'Services section',contact:'Contact section',thanks:'thank-you section',nav:'top nav',footer:'footer',page:'page'};
@@ -113,7 +113,9 @@ async function load(){
 async function paint(){
   const cut=RANGE?Date.now()-RANGE*864e5:0;
   const rows=ROWS.filter(r=>{if(!cut)return true;const d=new Date(r.t);return !isNaN(d)&&d.getTime()>=cut});
-  const ev=rows.filter(r=>r.event),views=rows.filter(r=>!r.event).length;
+  const ev=rows.filter(r=>r.event);
+  // GoatCounter counts a page once per session; the export has every hit, so dedupe to match the dashboard.
+  const views=new Set(rows.filter(r=>!r.event).map(r=>(r.ses||'')+'|'+r.page)).size;
   const counts={};ev.forEach(r=>{const p=(r.page||'').trim();if(p)counts[p]=(counts[p]||0)+1});
   const total=ev.length,list=Object.entries(counts).sort((a,b)=>b[1]-a[1]),max=list.length?list[0][1]:1;
   const dates=rows.map(r=>new Date(r.t)).filter(d=>!isNaN(d)).sort((a,b)=>a-b);
@@ -149,7 +151,7 @@ async function paint(){
   out.push(el('p',{class:'muted',style:'margin-top:18px'},
     (span?'Data in this range: '+span+'. ':'')+
     (total&&total<50?'Only '+total+' clicks so far, so one click moves the percentages a lot. Treat the order as a hint until there are a few hundred clicks. ':'')+
-    'Ad blockers hide roughly a third of visits, so real numbers are a bit higher. Clicks on links that open a new tab are still counted.'));
+    'Ad blockers hide roughly a third of visits, so real numbers are a bit higher. Page views count once per visit session, the same way GoatCounter counts them. Clicks on links that open a new tab are still counted.'));
   out.push(el('div',{class:'acts'},el('button',{class:'btn s',on:{click:load}},'Refresh')));
   VIEW.replaceChildren(...out);
 }
