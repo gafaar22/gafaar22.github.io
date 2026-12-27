@@ -36,6 +36,9 @@ table{width:100%;border-collapse:collapse}td,th{padding:6px 4px;border-bottom:1p
 .hide{display:none!important}
 #click-map .click-rank{background:#0E0E14;border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px}.click-rhead{display:flex;justify-content:space-between;align-items:baseline;gap:10px}.click-rname{font-weight:600;font-size:14px;word-break:break-word}.click-rnum{font-size:20px;font-weight:700;white-space:nowrap}.click-bar{height:8px;background:#1D1D28;border-radius:99px;overflow:hidden;margin:8px 0 6px}.click-bar i{display:block;height:100%;background:linear-gradient(90deg,var(--ac),var(--ac2));border-radius:99px}.click-rmeta{color:var(--t2);font-size:12.5px;display:flex;gap:12px;flex-wrap:wrap}.click-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.click-chip{background:#0E0E14;border:1px solid var(--line);color:var(--t2);border-radius:999px;padding:6px 12px;font-size:12.5px}
 .gate{max-width:440px;margin:12vh auto 0}
+
+#tabs{position:sticky;top:0;z-index:20;display:flex;flex-wrap:nowrap;gap:6px;overflow-x:auto;overflow-y:hidden;max-width:100%;background:var(--bg);padding:8px 0;margin-bottom:18px;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
+#tabs>button{flex:0 0 auto}
 </style></head><body>
 <div class="wrap">
 
@@ -323,5 +326,21 @@ $('#save').onclick=async()=>{const b=validate();if(b.length){status(b[0],'bad');
 addEventListener('visibilitychange',()=>{if(!document.hidden)liveTick()});
 addEventListener('focus',()=>liveTick());
 addEventListener('beforeunload',e=>{if(DIRTY){e.preventDefault();e.returnValue=''}});
+
+const renderBeforeMapBack=render;
+render=function(){
+  const result=renderBeforeMapBack();
+  const isMap=TABS.some(([key,label])=>label==='Click map'&&TAB===key);
+  let back=document.getElementById('map-dashboard-back');
+  if(isMap){
+    if(!back){
+      const home=TABS.find(([key,label])=>label==='Home');
+      back=el('div',{class:'acts',id:'map-dashboard-back',style:'margin-top:0;margin-bottom:12px'},el('button',{class:'btn s',on:{click:()=>{TAB=home?home[0]:TABS[0][0];EDIT=null;render()}}},'← Dashboard'));
+      const panel=document.getElementById('click-map');
+      if(panel)panel.before(back);
+    }
+  }else if(back){back.remove()}
+  return result;
+};
 })();
 </script></body></html>
